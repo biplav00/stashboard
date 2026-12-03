@@ -1,12 +1,13 @@
 #!/bin/zsh
-# Builds Stashboard.app into build/. Usage: ./build.sh  (add --test to run the self-test first)
+# Builds build/Stashboard.app.  Flags: --test runs the self-test first, --dmg also makes build/Stashboard-<version>.dmg
+# Version: $VERSION if set (CI sets it from the git tag), else derived from the latest tag.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=$(cat VERSION)
+VERSION=${VERSION:-$(git describe --tags --always 2>/dev/null | sed 's/^v//' || echo 0.0.0)}
 APP=build/Stashboard.app
 
 mkdir -p build
-if [[ "${1:-}" == "--test" ]]; then
+if [[ " $* " == *" --test "* ]]; then
   swiftc -Onone Sources/*.swift -o build/selftest
   build/selftest --selftest
 fi
@@ -42,3 +43,10 @@ cat > $APP/Contents/Info.plist <<PLIST
 PLIST
 codesign --force --sign - $APP
 echo "Built $PWD/$APP ($VERSION)"
+
+if [[ " $* " == *" --dmg "* ]]; then
+  # Drag-to-install DMG: the app next to an Applications shortcut.
+  rm -rf build/dmg && mkdir build/dmg && cp -R $APP build/dmg/ && ln -s /Applications build/dmg/Applications
+  hdiutil create -volname "Stashboard $VERSION" -srcfolder build/dmg -ov -format UDZO "build/Stashboard-$VERSION.dmg" >/dev/null
+  echo "Built $PWD/build/Stashboard-$VERSION.dmg"
+fi

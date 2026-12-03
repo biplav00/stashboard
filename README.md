@@ -19,8 +19,8 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 
 ## Install
 
-1. Download `Stashboard-x.y.z.zip` from the [latest release](https://github.com/biplav00/stashboard/releases/latest) and unzip it.
-2. Move **Stashboard.app** to **Applications**.
+1. Download `Stashboard-x.y.z.dmg` from the [latest release](https://github.com/biplav00/stashboard/releases/latest).
+2. Open it and drag **Stashboard** onto **Applications**.
 3. **First launch:** right-click the app → **Open** → **Open**. The app isn't notarized by Apple, so a normal double-click shows *"Apple could not verify…"*.
 4. Allow **Accessibility** when asked (System Settings › Privacy & Security › Accessibility). It's needed to paste for you; without it, picking an item only copies it and you press <kbd>⌘</kbd><kbd>V</kbd> yourself.
 
@@ -51,17 +51,20 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 Needs only the Xcode Command Line Tools (`xcode-select --install`).
 
 ```sh
-./build.sh --test      # self-test, then build/Stashboard.app
+./build.sh --test         # self-test, then build/Stashboard.app
+./build.sh --test --dmg   # also build/Stashboard-<version>.dmg
 open build/Stashboard.app
 ```
 
 ## Releasing
 
+Push a version tag; [GitHub Actions](.github/workflows/release.yml) does the rest:
+
 ```sh
-./release.sh 0.2.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
-Sets `VERSION`, builds and self-tests, tags `v0.2.0`, pushes, and publishes a GitHub release with the zipped app. Versions follow [semver](https://semver.org).
+The workflow takes the version from the tag, runs the self-test, builds the app and DMG, and publishes a release with generated notes. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
 
 The design mock lives in [`docs/mock.html`](docs/mock.html).
 
