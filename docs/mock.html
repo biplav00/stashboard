@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Stashboard — mock</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    /* System accent: the AccentColor keyword follows macOS settings where the browser supports it (Safari, Firefox). */
+    --accent: #0a84ff;
+    --accent: AccentColor;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* light */
+    --desk: radial-gradient(circle at 20% 30%, #b9c6ff, transparent 55%), radial-gradient(circle at 80% 70%, #e9c3f2, transparent 55%), #eef0f7;
+    --bar: rgba(255,255,255,.55);
+    --panel: rgba(246,246,248,.78);
+    --panel-border: rgba(0,0,0,.1);
+    --label: #1d1d1f;
+    --label-2: rgba(60,60,67,.6);
+    --label-3: rgba(60,60,67,.35);
+    --fill: rgba(0,0,0,.045);
+    --fill-hover: rgba(0,0,0,.075);
+    --fill-sel: rgba(0,0,0,.09);
+    --sep: rgba(0,0,0,.1);
+    --menu: rgba(250,250,252,.92);
+    --key: linear-gradient(#fff, #f2f2f4);
+    --key-border: rgba(0,0,0,.14);
+    --key-shadow: rgba(0,0,0,.12);
+    --shadow: 0 24px 60px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.08);
+  }
+  /* dark values, applied by system preference or the preview toggle */
+  @media (prefers-color-scheme: dark) { :root:not(.light) { --desk: radial-gradient(circle at 20% 30%, #3b4a8a, transparent 55%), radial-gradient(circle at 80% 70%, #6a3380, transparent 55%), #17171f; --bar: rgba(30,30,38,.5); --panel: rgba(34,34,40,.74); --panel-border: rgba(255,255,255,.12); --label: #f5f5f7; --label-2: rgba(235,235,245,.6); --label-3: rgba(235,235,245,.3); --fill: rgba(255,255,255,.06); --fill-hover: rgba(255,255,255,.09); --fill-sel: rgba(255,255,255,.12); --sep: rgba(255,255,255,.1); --menu: rgba(44,44,50,.94); --key: linear-gradient(#4a4a52, #3c3c44); --key-border: rgba(255,255,255,.1); --key-shadow: rgba(0,0,0,.5); --shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 .5px 0 rgba(255,255,255,.08); } }
+  :root.dark { color-scheme: dark; --desk: radial-gradient(circle at 20% 30%, #3b4a8a, transparent 55%), radial-gradient(circle at 80% 70%, #6a3380, transparent 55%), #17171f; --bar: rgba(30,30,38,.5); --panel: rgba(34,34,40,.74); --panel-border: rgba(255,255,255,.12); --label: #f5f5f7; --label-2: rgba(235,235,245,.6); --label-3: rgba(235,235,245,.3); --fill: rgba(255,255,255,.06); --fill-hover: rgba(255,255,255,.09); --fill-sel: rgba(255,255,255,.12); --sep: rgba(255,255,255,.1); --menu: rgba(44,44,50,.94); --key: linear-gradient(#4a4a52, #3c3c44); --key-border: rgba(255,255,255,.1); --key-shadow: rgba(0,0,0,.5); --shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 .5px 0 rgba(255,255,255,.08); }
+  :root.light { color-scheme: light; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--desk); color: var(--label);
+    font: 13px/1.38 var(--font); -webkit-font-smoothing: antialiased; letter-spacing: -.003em;
+  }
+  button { font: inherit; color: inherit; }
+
+  /* keycaps */
+  kbd {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px;
+    font: 500 11px/1 var(--font); color: var(--label-2);
+    background: var(--key); border: .5px solid var(--key-border); border-radius: 5px; box-shadow: 0 1px 0 var(--key-shadow);
+  }
+  kbd + kbd { margin-left: 2px; }
+
+  /* macOS menu bar */
+  .menubar {
+    height: 28px; display: flex; align-items: center; gap: 14px; padding: 0 14px;
+    background: var(--bar); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    font-size: 13px;
+  }
+  .menubar .app { font-weight: 700; }
+  .menubar .spacer { flex: 1; }
+  .tray { display: flex; align-items: center; padding: 3px 7px; border-radius: 5px; border: 0; background: none; cursor: default; }
+  .tray:hover, .tray[aria-expanded="true"] { background: var(--fill-sel); }
+  .traymenu {
+    position: absolute; top: 30px; width: 232px; padding: 5px; display: none; z-index: 5;
+    background: var(--menu); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border: .5px solid var(--panel-border); border-radius: 10px; box-shadow: var(--shadow);
+  }
+  .traymenu.open { display: block; }
+  .traymenu button {
+    display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 3px 10px; height: 24px;
+    border: 0; background: none; border-radius: 5px; text-align: left; cursor: default;
+  }
+  .traymenu button:hover { background: var(--accent); color: #fff; }
+  .traymenu button:hover .hint { color: rgba(255,255,255,.8); }
+  .traymenu .hint { color: var(--label-3); letter-spacing: .08em; }
+  .traymenu hr { border: 0; border-top: .5px solid var(--sep); margin: 5px 10px; }
+
+  .stage { display: flex; gap: 56px; justify-content: center; align-items: flex-start; padding: 56px 20px; flex-wrap: wrap; }
+
+  /* the popup */
+  .panel {
+    width: 380px; height: 500px; display: flex; flex-direction: column;
+    background: var(--panel); backdrop-filter: blur(40px) saturate(1.8); -webkit-backdrop-filter: blur(40px) saturate(1.8);
+    border: .5px solid var(--panel-border); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .panel[hidden] { display: flex; visibility: hidden; }
+  .top { padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+  .head { display: flex; align-items: center; gap: 8px; }
+  .head h1 { font-size: 13px; font-weight: 600; margin: 0; flex: 1; letter-spacing: -.01em; }
+  .link { color: var(--accent); background: none; border: 0; font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .link:hover { background: var(--fill); }
+  .search {
+    display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px;
+    background: var(--fill); box-shadow: inset 0 0 0 .5px var(--sep);
+  }
+  .search:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), inset 0 0 0 1px var(--accent); }
+  .search svg { color: var(--label-2); flex: none; }
+  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--label); font: 13px var(--font); }
+  .search input::placeholder { color: var(--label-3); }
+
+  .list { flex: 1; overflow-y: auto; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+  .section { font-size: 11px; font-weight: 600; color: var(--label-2); margin: 8px 4px 2px; }
+  .section:first-child { margin-top: 0; }
+  .card {
+    position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 8px 8px 10px;
+    border-radius: 8px; cursor: default; background: var(--fill); outline: 2px solid transparent; outline-offset: -2px;
+  }
+  .card:hover { background: var(--fill-hover); }
+  .card.sel { background: var(--fill-sel); outline-color: var(--accent); }
+  .text {
+    font-size: 13px; white-space: pre-wrap; word-break: break-word; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  }
+  .text.code { font: 12px/1.45 var(--mono); }
+  .text.url { color: var(--accent); }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+  .meta { grid-column: 1; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--label-3); }
+  .actions { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .more {
+    width: 22px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--label-2);
+    display: grid; place-items: center; cursor: default; opacity: 0;
+  }
+  .card:hover .more, .card.sel .more, .more[aria-expanded="true"] { opacity: 1; }
+  .more:hover, .more[aria-expanded="true"] { background: var(--fill-sel); }
+  .pin { color: var(--accent); display: grid; place-items: center; }
+  .menu {
+    position: absolute; right: 6px; top: 30px; z-index: 3; width: 150px; padding: 5px;
+    background: var(--menu); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border: .5px solid var(--panel-border); border-radius: 9px; box-shadow: var(--shadow);
+  }
+  .menu button {
+    display: flex; width: 100%; justify-content: space-between; align-items: center; height: 24px; padding: 0 8px;
+    border: 0; background: none; border-radius: 5px; cursor: default;
+  }
+  .menu button:hover { background: var(--accent); color: #fff; }
+  .menu button:hover .hint { color: rgba(255,255,255,.8); }
+  .menu .hint { color: var(--label-3); font-size: 12px; letter-spacing: .08em; }
+  .menu .danger:not(:hover) { color: #ff453a; }
+  .empty { margin: auto; text-align: center; color: var(--label-2); display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .empty small { color: var(--label-3); }
+
+  .foot {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 14px;
+    border-top: .5px solid var(--sep); font-size: 11px; color: var(--label-2);
+  }
+  .foot span { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* side notes */
+  .notes { width: 300px; display: flex; flex-direction: column; gap: 28px; }
+  .notes h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--label-2); margin: 0 0 10px; }
+  .logos { display: flex; align-items: flex-end; gap: 18px; }
+  .logos figure { margin: 0; text-align: center; font-size: 11px; color: var(--label-2); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--fill); box-shadow: inset 0 0 0 .5px var(--sep); }
+  .seg button { border: 0; background: none; padding: 4px 14px; border-radius: 6px; font-size: 12px; cursor: default; }
+  .seg button[aria-pressed="true"] { background: var(--panel); box-shadow: 0 1px 3px rgba(0,0,0,.15), 0 0 0 .5px var(--sep); }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; font-size: 12px; color: var(--label-2); }
+  .keys > div:nth-child(odd) { justify-self: end; }
+  .note { font-size: 12px; color: var(--label-2); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5c6bff"/><stop offset="1" stop-color="#9e4cf2"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="16" flood-opacity=".2"/></filter>
+    <symbol id="logo" viewBox="0 0 1024 1024">
+      <rect x="100" y="100" width="824" height="824" rx="230" fill="url(#g)"/>
+      <g filter="url(#sh)">
+        <rect x="332" y="272" width="440" height="300" rx="56" fill="#fff" fill-opacity=".35"/>
+        <rect x="292" y="342" width="440" height="300" rx="56" fill="#fff" fill-opacity=".6"/>
+        <rect x="252" y="412" width="440" height="300" rx="56" fill="#fff"/>
+      </g>
+      <g fill="#8061fa" fill-opacity=".55">
+        <rect x="322" y="486" width="300" height="28" rx="14"/>
+        <rect x="322" y="548" width="220" height="28" rx="14"/>
+        <rect x="322" y="610" width="260" height="28" rx="14"/>
+      </g>
+    </symbol>
+    <symbol id="glyph" viewBox="0 0 16 16">
+      <rect x="5" y="2" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>
+      <rect x="2" y="5.5" width="9" height="7" rx="1.5" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><g fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></g></symbol>
+    <symbol id="i-pin" viewBox="0 0 16 16"><path fill="currentColor" d="M10.3 1.6a1 1 0 0 1 1.4 0l2.7 2.7a1 1 0 0 1 0 1.4l-.6.6a1 1 0 0 1-1 .25l-2.3 2.3.3 2.4a1 1 0 0 1-.3.8l-.6.6a.5.5 0 0 1-.7 0L6.6 10l-3.8 3.8a.5.5 0 0 1-.7-.7L6 9.3 3.3 6.7a.5.5 0 0 1 0-.7l.6-.6a1 1 0 0 1 .8-.3l2.4.3 2.3-2.3a1 1 0 0 1 .25-1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.6 10.6l3.6 3.6"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="menubar">
+  <span aria-hidden="true"></span><span class="app">Finder</span><span>File</span><span>Edit</span><span>View</span>
+  <span class="spacer"></span>
+  <button class="tray" id="tray" aria-label="Stashboard" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16"><use href="#glyph"/></svg></button>
+  <span>Wed 3 Dec 10:42</span>
+</div>
+<div class="traymenu" id="traymenu" role="menu">
+  <button role="menuitem" data-act="show">Show History <span class="hint">⇧⌘V</span></button>
+  <button role="menuitem" data-act="clear">Clear History</button>
+  <hr>
+  <button role="menuitem">Settings… <span class="hint">⌘,</span></button>
+  <button role="menuitem">About Stashboard</button>
+  <button role="menuitem">Check for Updates…</button>
+  <hr>
+  <button role="menuitem">Quit Stashboard <span class="hint">⌘Q</span></button>
+</div>
+
+<div class="stage">
+  <div class="panel" id="panel" role="dialog" aria-label="Stashboard">
+    <div class="top">
+      <div class="head">
+        <svg width="18" height="18" aria-hidden="true"><use href="#logo"/></svg>
+        <h1>Stashboard</h1>
+        <button class="link" id="clear">Clear All</button>
+      </div>
+      <label class="search">
+        <svg width="14" height="14"><use href="#i-search"/></svg>
+        <input id="q" placeholder="Search" autocomplete="off" aria-label="Search clipboard history">
+      </label>
+    </div>
+    <div class="list" id="list" role="listbox" aria-label="Clipboard history"></div>
+    <div class="foot" aria-label="Keyboard shortcuts">
+      <span><kbd>↩</kbd> Paste</span>
+      <span><kbd>⌘</kbd><kbd>P</kbd> Pin</span>
+      <span><kbd>⌫</kbd> Delete</span>
+      <span><kbd>esc</kbd> Close</span>
+    </div>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>Appearance (preview)</h2>
+      <div class="seg" role="group" aria-label="Appearance">
+        <button data-theme="sys" aria-pressed="true">System</button>
+        <button data-theme="light" aria-pressed="false">Light</button>
+        <button data-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+      <p class="note">The accent follows your macOS accent colour (System Settings › Appearance). The real app does this automatically; in this mock it works in Safari and Firefox, other browsers show blue.</p>
+    </section>
+    <section>
+      <h2>Logo</h2>
+      <div class="logos">
+        <figure><svg width="112" height="112"><use href="#logo"/></svg><figcaption>App icon</figcaption></figure>
+        <figure><svg width="40" height="40"><use href="#logo"/></svg><figcaption>Small</figcaption></figure>
+        <figure><svg width="20" height="20"><use href="#glyph"/></svg><figcaption>Menu bar</figcaption></figure>
+      </div>
+    </section>
+    <section>
+      <h2>Shortcuts</h2>
+      <div class="keys">
+        <div><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></div><div>Open from any app</div>
+        <div><kbd>↑</kbd><kbd>↓</kbd></div><div>Move selection</div>
+        <div><kbd>↩</kbd></div><div>Paste into previous app</div>
+        <div><kbd>⌘</kbd><kbd>P</kbd></div><div>Pin / unpin</div>
+        <div><kbd>⌫</kbd></div><div>Delete (when search is empty)</div>
+        <div><kbd>esc</kbd></div><div>Close menu, then popup</div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const now = Date.now(), min = 60e3;
+let clips = [
+  { text: 'ssh deploy@staging.internal', app: 'Terminal', at: now - 3 * 864e5, pinned: true },
+  { text: 'git commit -m "fix login redirect"', app: 'Terminal', at: now - 40e3 },
+  { text: 'https://developer.apple.com/documentation/appkit/nspasteboard', app: 'Safari', at: now - 4 * min },
+  { text: 'Meeting moved to 3pm tomorrow, same room.\nBring the Q4 numbers.', app: 'Messages', at: now - 22 * min },
+  { text: 'func pushed(_ s: String, onto list: [String]) -> [String]', app: 'Xcode', at: now - 58 * min },
+  { text: 'Thanks! Will review tonight.', app: 'Mail', at: now - 3 * 60 * min },
+  { text: '#8B5CF6', app: 'Figma', at: now - 5 * 60 * min },
+  { text: 'brew install --cask stashboard', app: 'Safari', at: now - 26 * 60 * min },
+];
+let sel = 0, menuFor = null;
+const $ = id => document.getElementById(id);
+const list = $('list'), q = $('q'), panel = $('panel');
+
+const kind = t => /^https?:\/\//.test(t) ? 'url' : /^#[0-9a-f]{6}$/i.test(t) ? 'color'
+  : /^(git|ssh|brew|npm|cd|func|let|const|import)\b|[{};]|->/.test(t) ? 'code' : 'text';
+const ago = ms => { const s = (now - ms) / 1e3;
+  return s < 60 ? 'Just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`; };
+
+// pinned first, then newest
+const visible = () => {
+  const f = q.value.toLowerCase();
+  const m = clips.filter(c => c.text.toLowerCase().includes(f));
+  return [...m.filter(c => c.pinned), ...m.filter(c => !c.pinned)];
+};
+
+function render() {
+  const v = visible();
+  sel = Math.max(0, Math.min(sel, v.length - 1));
+  list.innerHTML = '';
+  if (!v.length) {
+    list.innerHTML = clips.length ? `<div class="empty">No results for “${q.value.replace(/</g, '&lt;')}”</div>`
+      : `<div class="empty">Nothing copied yet<small>Copy something and it will appear here</small></div>`;
+    return;
+  }
+  let group = null;
+  v.forEach((c, i) => {
+    if (c.pinned !== group && v.some(x => x.pinned)) {
+      list.insertAdjacentHTML('beforeend', `<div class="section">${c.pinned ? 'Pinned' : 'Recent'}</div>`);
+      group = c.pinned;
+    }
+    const k = kind(c.text);
+    const el = document.createElement('div');
+    el.className = 'card' + (i === sel ? ' sel' : '');
+    el.setAttribute('role', 'option');
+    el.setAttribute('aria-selected', i === sel);
+    el.innerHTML = `
+      <div class="text ${k}"></div>
+      <div class="actions">
+        <button class="more" aria-label="More actions" aria-haspopup="menu" aria-expanded="${menuFor === c}"><svg width="14" height="14"><use href="#i-more"/></svg></button>
+        ${c.pinned ? '<span class="pin" aria-label="Pinned"><svg width="12" height="12"><use href="#i-pin"/></svg></span>' : ''}
+      </div>
+      <div class="meta"></div>`;
+    const t = el.querySelector('.text');
+    if (k === 'color') t.innerHTML = `<span class="swatch" style="background:${c.text}"></span>`;
+    t.append(c.text);
+    el.querySelector('.meta').textContent = `${c.app} · ${ago(c.at)}`;
+    el.onclick = e => { if (!e.target.closest('.more, .menu')) { sel = i; render(); } };
+    el.ondblclick = e => { if (!e.target.closest('.more, .menu')) paste(c); };
+    el.querySelector('.more').onclick = e => { e.stopPropagation(); menuFor = menuFor === c ? null : c; sel = i; render(); };
+    if (menuFor === c) {
+      const m = document.createElement('div');
+      m.className = 'menu'; m.setAttribute('role', 'menu');
+      m.innerHTML = `<button role="menuitem">Paste <span class="hint">↩</span></button>
+        <button role="menuitem">${c.pinned ? 'Unpin' : 'Pin'} <span class="hint">⌘P</span></button>
+        <button role="menuitem" class="danger">Delete <span class="hint">⌫</span></button>`;
+      const [p, pin, del] = m.children;
+      p.onclick = e => { e.stopPropagation(); paste(c); };
+      pin.onclick = e => { e.stopPropagation(); c.pinned = !c.pinned; menuFor = null; render(); };
+      del.onclick = e => { e.stopPropagation(); remove(c); };
+      el.appendChild(m);
+    }
+    list.appendChild(el);
+  });
+  list.querySelector('.card.sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+function paste(c) {
+  c.at = Date.now();
+  clips = [c, ...clips.filter(x => x !== c)];
+  hide();
+  toast(`Pasted “${c.text.split('\n')[0].slice(0, 40)}”`);
+}
+function remove(c) { clips = clips.filter(x => x !== c); menuFor = null; render(); }
+function hide() { panel.hidden = true; }
+function show() { panel.hidden = false; q.value = ''; sel = 0; menuFor = null; render(); q.focus(); }
+
+function toast(msg) {
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:var(--menu);box-shadow:var(--shadow);font-size:12px';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1600);
+}
+
+q.oninput = () => { sel = 0; render(); };
+$('clear').onclick = () => { clips = clips.filter(c => c.pinned); render(); };
+
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() === 'v' && e.metaKey && e.shiftKey) { e.preventDefault(); return show(); }
+  if (panel.hidden) return;
+  const v = visible();
+  if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, v.length - 1); render(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); render(); }
+  else if (e.key === 'Enter' && v[sel]) paste(v[sel]);
+  else if (e.key === 'Escape') { menuFor ? (menuFor = null, render()) : hide(); }
+  else if (e.key === 'p' && e.metaKey && v[sel]) { e.preventDefault(); v[sel].pinned = !v[sel].pinned; render(); }
+  else if (e.key === 'Backspace' && !q.value && v[sel]) remove(v[sel]);
+});
+document.addEventListener('click', e => {
+  if (menuFor && !e.target.closest('.menu, .more')) { menuFor = null; render(); }
+  if (!e.target.closest('#tray, #traymenu')) closeTray();
+});
+
+const tray = $('tray'), traymenu = $('traymenu');
+function closeTray() { traymenu.classList.remove('open'); tray.setAttribute('aria-expanded', 'false'); }
+tray.onclick = () => {
+  const r = tray.getBoundingClientRect();
+  traymenu.style.left = `${Math.min(r.left, innerWidth - 240)}px`;
+  const open = traymenu.classList.toggle('open');
+  tray.setAttribute('aria-expanded', open);
+};
+traymenu.onclick = e => {
+  const a = e.target.closest('[data-act]')?.dataset.act;
+  if (a === 'show') show();
+  if (a === 'clear') { clips = clips.filter(c => c.pinned); render(); }
+  closeTray();
+};
+
+document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => {
+  document.documentElement.classList.remove('light', 'dark');
+  if (b.dataset.theme !== 'sys') document.documentElement.classList.add(b.dataset.theme);
+  document.querySelectorAll('[data-theme]').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+
+if (location.hash) document.querySelector(`[data-theme="${location.hash.slice(1)}"]`)?.click();
+render();
+q.focus();
+</script>
+</body>
+</html>

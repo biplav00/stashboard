@@ -1,0 +1,70 @@
+<p align="center"><img src="Resources/AppIcon.png" width="128" alt="Stashboard icon"></p>
+
+<h1 align="center">Stashboard</h1>
+
+<p align="center">Clipboard history for macOS, like <kbd>Win</kbd>+<kbd>V</kbd> on Windows.<br>
+Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copied earlier, and it's pasted.</p>
+
+<p align="center"><img src="docs/screenshot.png" width="380" alt="Stashboard popup showing recent clipboard items"></p>
+
+## Features
+
+- **History of everything you copy**: the last 50 text items, newest first, no duplicates.
+- **Pin** items you reuse: pinned items stay at the top and survive Clear All.
+- **Search** as you type.
+- Shows **where and when** each item was copied, previews links, code and colours.
+- Pastes straight into the app you were in.
+- Follows your Mac's **light/dark mode** and **accent colour**.
+- Lives in the menu bar; no Dock icon.
+
+## Install
+
+1. Download `Stashboard-x.y.z.zip` from the [latest release](https://github.com/biplav00/stashboard/releases/latest) and unzip it.
+2. Move **Stashboard.app** to **Applications**.
+3. **First launch:** right-click the app → **Open** → **Open**. The app isn't notarized by Apple, so a normal double-click shows *"Apple could not verify…"*.
+4. Allow **Accessibility** when asked (System Settings › Privacy & Security › Accessibility). It's needed to paste for you; without it, picking an item only copies it and you press <kbd>⌘</kbd><kbd>V</kbd> yourself.
+
+To start it at login: System Settings › General › Login Items › **+** › Stashboard.
+
+Requires macOS 14 or later. Runs on Apple silicon and Intel.
+
+## Shortcuts
+
+| Keys | Action |
+|---|---|
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> | Open from any app |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Move selection |
+| <kbd>↩</kbd> or double-click | Paste |
+| <kbd>⌘</kbd><kbd>P</kbd> | Pin / unpin |
+| <kbd>⌫</kbd> | Delete (when search is empty) |
+| <kbd>esc</kbd> | Close |
+
+## Privacy
+
+- Everything stays on your Mac. Stashboard makes no network requests.
+- History is saved to `~/Library/Application Support/Stashboard/history.json`, readable only by your user account.
+- Items that password managers mark as secret ([nspasteboard.org](http://nspasteboard.org) concealed/transient types) are never recorded.
+- Clear All removes everything except pinned items. Delete the file above to remove those too.
+
+## Build from source
+
+Needs only the Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+./build.sh --test      # self-test, then build/Stashboard.app
+open build/Stashboard.app
+```
+
+## Releasing
+
+```sh
+./release.sh 0.2.0
+```
+
+Sets `VERSION`, builds and self-tests, tags `v0.2.0`, pushes, and publishes a GitHub release with the zipped app. Versions follow [semver](https://semver.org).
+
+The design mock lives in [`docs/mock.html`](docs/mock.html).
+
+## License
+
+[MIT](LICENSE)
