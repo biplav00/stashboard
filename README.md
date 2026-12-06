@@ -12,8 +12,8 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 - **History of everything you copy**: the last 50 text items, newest first, no duplicates.
 - **Pin** items you reuse: pinned items stay at the top and survive Clear All.
 - **Search** as you type.
-- Shows **where and when** each item was copied, previews links, code and colours.
-- Pastes straight into the app you were in.
+- Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
+- Pastes straight into the app you were in, or ⌥-drag an item into any app.
 - Follows your Mac's **light/dark mode** and **accent colour**.
 - Lives in the menu bar; no Dock icon.
 
@@ -36,7 +36,8 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move selection |
 | <kbd>↩</kbd> or double-click | Paste |
 | <kbd>⌘</kbd><kbd>P</kbd> | Pin / unpin |
-| <kbd>⌫</kbd> | Delete (when search is empty) |
+| <kbd>⌘</kbd><kbd>⌫</kbd> | Delete |
+| <kbd>⌥</kbd> + drag an item | Drag it into another app |
 | <kbd>esc</kbd> | Close |
 
 ## Privacy

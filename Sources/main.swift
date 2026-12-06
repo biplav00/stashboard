@@ -9,6 +9,11 @@ final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Keeps the whole panel inside the screen's visible area (clear of the menu bar and Dock).
+func clamped(_ o: NSPoint, size: NSSize, in vf: NSRect) -> NSPoint {
+    NSPoint(x: min(max(o.x, vf.minX), vf.maxX - size.width), y: min(max(o.y, vf.minY), vf.maxY - size.height))
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let store = Store()
     var statusItem: NSStatusItem!
@@ -50,6 +55,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, self.panel.isKeyWindow else { return e }
             return self.handleKey(e) ? nil : e
+        }
+        // Dragging anywhere moves the panel; ⌥-drag is left to SwiftUI so a clip row can be dragged out.
+        // Done by hand because AppKit's move-by-background loses to the rows' drag handler.
+        var moveFrom: (mouse: NSPoint, origin: NSPoint, moving: Bool)?
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { [weak self] e in
+            guard let self, e.window === self.panel else { return e }
+            if e.type == .leftMouseDown {
+                // The right edge is left free for the overlay scroll bar, which hit-testing can't see.
+                let free = e.modifierFlags.contains(.option) || e.locationInWindow.x > self.panel.frame.width - 16
+                moveFrom = free ? nil : (NSEvent.mouseLocation, self.panel.frame.origin, false)
+                return e
+            }
+            guard let m = moveFrom else { return e }
+            let p = NSEvent.mouseLocation, dx = p.x - m.mouse.x, dy = p.y - m.mouse.y
+            // A few points of slack so a shaky click stays a click instead of nudging the window.
+            guard m.moving || hypot(dx, dy) > 4 else { return e }
+            moveFrom?.moving = true
+            let vf = self.panel.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
+            self.panel.setFrameOrigin(clamped(NSPoint(x: m.origin.x + dx, y: m.origin.y + dy), size: self.panel.frame.size, in: vf))
+            return nil
         }
         registerHotKey()
         // Needed to auto-paste (simulated ⌘V). Without it items are only copied.
@@ -96,13 +121,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let v = store.visible
         let i = v.firstIndex { $0.id == store.selection }
         let current = i.map { v[$0] }
-        switch Int(e.keyCode) {
+        let code = Int(e.keyCode), cmd = e.modifierFlags.contains(.command)
+        // Help covers the top rows: the first row key only closes it, so nothing hidden gets acted on.
+        let rowKey = [kVK_DownArrow, kVK_UpArrow, kVK_Return, kVK_ANSI_KeypadEnter].contains(code)
+            || (cmd && [kVK_Delete, kVK_ANSI_P].contains(code))
+        if rowKey && store.showHelp { store.showHelp = false; return true }
+        switch code {
         case kVK_DownArrow where !v.isEmpty: store.selection = v[min((i ?? -1) + 1, v.count - 1)].id
         case kVK_UpArrow where !v.isEmpty: store.selection = v[max((i ?? 1) - 1, 0)].id
         case kVK_Return, kVK_ANSI_KeypadEnter: if let current { paste(current) }
-        case kVK_Escape: dismiss()
-        case kVK_Delete where store.query.isEmpty: if let current { store.remove(current.id) }
-        case kVK_ANSI_P where e.modifierFlags.contains(.command): if let current { store.togglePin(current.id) }
+        case kVK_Escape:
+            if store.showHelp { store.showHelp = false } else if store.confirmClear { store.confirmClear = false } else { dismiss() }
+        // ⌘⌫ only, never on key repeat: a held key must not wipe several clips.
+        // While searching it stays the field's "delete to line start".
+        case kVK_Delete where cmd && store.query.isEmpty && !e.isARepeat: if let current { store.remove(current.id) }
+        case kVK_ANSI_P where cmd: if let current { store.togglePin(current.id) }
         default: return false
         }
         return true
@@ -113,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let front = NSWorkspace.shared.frontmostApplication
         if front != NSRunningApplication.current { previousApp = front }
         store.query = ""
+        store.showHelp = false
         store.selection = store.visible.first?.id
         // Fresh hosting view each time so the search field gets focus on appear.
         panel.contentView = NSHostingView(rootView: PanelView(
@@ -122,9 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let m = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main!
-        let vf = screen.visibleFrame, size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: min(max(m.x, vf.minX), vf.maxX - size.width),
-                                     y: min(max(m.y - size.height, vf.minY), vf.maxY - size.height)))
+        let size = panel.frame.size
+        panel.setFrameOrigin(clamped(NSPoint(x: m.x, y: m.y - size.height), size: size, in: screen.visibleFrame))
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
     }
@@ -192,6 +225,9 @@ if CommandLine.arguments.contains("--selftest") {
     assert(Store(url: tmp).clips == c, "history persists")
     s1.clearUnpinned()
     assert(s1.clips.map(\.text) == ["b"], "clear keeps pinned")
+    let vf = NSRect(x: 0, y: 0, width: 1000, height: 800), sz = NSSize(width: 380, height: 500)
+    assert(clamped(NSPoint(x: 900, y: 700), size: sz, in: vf) == NSPoint(x: 620, y: 300), "panel kept on screen")
+    assert(clamped(NSPoint(x: -50, y: -50), size: sz, in: vf) == .zero, "panel kept on screen")
     try? "garbage".write(to: tmp, atomically: true, encoding: .utf8)
     assert(Store(url: tmp).clips.isEmpty && FileManager.default.fileExists(atPath: tmp.path + ".bak"), "corrupt file kept aside")
 

@@ -41,7 +41,14 @@ cat > $APP/Contents/Info.plist <<PLIST
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict></plist>
 PLIST
-codesign --force --sign - $APP
+# A stable local cert keeps the Accessibility grant across rebuilds; without it (CI) sign ad-hoc.
+# One-time setup: a self-signed code-signing cert named "Stashboard Dev" in the login keychain.
+# Release DMGs and an expired cert fall back to ad-hoc.
+SIGN_ID=-
+if [[ " $* " != *" --dmg "* ]] && security find-certificate -c "Stashboard Dev" -p 2>/dev/null | openssl x509 -checkend 0 -noout >/dev/null 2>&1; then
+  SIGN_ID=$(security find-identity -p codesigning | awk '/"Stashboard Dev"/ {print $2; exit}')
+fi
+codesign --force --sign "${SIGN_ID:--}" $APP
 echo "Built $PWD/$APP ($VERSION)"
 
 if [[ " $* " == *" --dmg "* ]]; then
