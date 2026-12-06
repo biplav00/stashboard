@@ -50,6 +50,9 @@ final class Store: ObservableObject {
     @Published var query = "" { didSet { selection = visible.first?.id; confirmClear = false } }
     @Published var confirmClear = false
     @Published var showHelp = false
+    @Published var showSource = UserDefaults.standard.object(forKey: "showSource") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showSource, forKey: "showSource") }
+    }
     @Published var selection: UUID? { didSet { confirmClear = false } }
     @Published var hover: UUID?  // lives here: CLT-only toolchains lack SwiftUI's @State macro plugin
 

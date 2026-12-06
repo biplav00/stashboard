@@ -51,6 +51,7 @@ struct CardView: View {
     let clip: Clip
     let selected: Bool
     let hover: Bool
+    let showSource: Bool
     let act: (Action) -> Void
     let onHover: (Bool) -> Void
 
@@ -61,8 +62,10 @@ struct CardView: View {
             icon(k, t).frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 3) {
                 content(k, t).font(.system(size: 13)).lineLimit(2)
-                Text([clip.app, ago(clip.date)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                if showSource {
+                    Text([clip.app, ago(clip.date)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 2) {
@@ -173,6 +176,9 @@ struct PanelView: View {
             Shortcut(keys: ["⌘", "⌫"], label: "Delete")
             Shortcut(keys: ["⌥", "drag"], label: "Drag item out")
             Shortcut(keys: ["esc"], label: "Close")
+            Divider()
+            Toggle("Show where and when copied", isOn: $store.showSource)
+                .toggleStyle(.switch).controlSize(.mini).font(.system(size: 11))
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial)
@@ -206,6 +212,7 @@ struct PanelView: View {
                                     .accessibilityAddTraits(.isHeader)
                             }
                             CardView(clip: c, selected: c.id == store.selection, hover: c.id == store.hover,
+                                     showSource: store.showSource,
                                      act: { act(c, $0) },
                                      onHover: { store.hover = $0 ? c.id : (store.hover == c.id ? nil : store.hover) })
                                 .id(c.id)
