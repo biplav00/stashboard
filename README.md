@@ -59,13 +59,9 @@ open build/Stashboard.app
 
 ## Releasing
 
-Push a version tag; [GitHub Actions](.github/workflows/release.yml) does the rest:
+Versions are automatic. Write commits as [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `feat!:`). On every merge to `main`, [release-please](.github/workflows/release.yml) opens or updates a **release PR** that bumps the version in `version.txt` from those commits and writes `CHANGELOG.md`.
 
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-The workflow takes the version from the tag, runs the self-test, builds the app and DMG, and publishes a release with generated notes. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
+Merge the release PR to ship: it tags `vX.Y.Z`, creates the GitHub release, and the workflow runs the self-test, builds the DMG and attaches it. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
 
 The design mock lives in [`docs/mock.html`](docs/mock.html).
 
