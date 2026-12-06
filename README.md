@@ -10,10 +10,11 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 ## Features
 
 - **History of everything you copy**: the last 50 text items, newest first, no duplicates.
-- **Pin** items you reuse: pinned items stay at the top and survive Clear All.
+- **Pin** items you reuse: pinned items stay at the top and survive clearing the history.
 - **Search** as you type.
 - Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
 - Pastes straight into the app you were in, or ⌥-drag an item into any app.
+- Drag the popup anywhere to move it.
 - Follows your Mac's **light/dark mode** and **accent colour**.
 - Lives in the menu bar; no Dock icon.
 
@@ -45,7 +46,7 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 - Everything stays on your Mac. Stashboard makes no network requests.
 - History is saved to `~/Library/Application Support/Stashboard/history.json`, readable only by your user account.
 - Items that password managers mark as secret ([nspasteboard.org](http://nspasteboard.org) concealed/transient types) are never recorded.
-- Clear All removes everything except pinned items. Delete the file above to remove those too.
+- The trash button (click twice to confirm) clears everything except pinned items. Delete the file above to remove those too.
 
 ## Build from source
 
@@ -63,7 +64,7 @@ Versions are automatic. Write commits as [Conventional Commits](https://www.conv
 
 Merge the release PR to ship: it tags `vX.Y.Z`, creates the GitHub release, and the workflow runs the self-test, builds the DMG and attaches it. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
 
-The design mock lives in [`docs/mock.html`](docs/mock.html).
+The original 0.1 design mock lives in [`docs/mock.html`](docs/mock.html).
 
 ## License
 
