@@ -1,0 +1,11 @@
+# Changelog
+
+## [0.2.0](https://github.com/biplav00/stashboard/compare/v0.1.0...v0.2.0) (2026-12-06)
+
+
+### Features
+
+* **panel:** add a help-panel switch to hide where and when clips were copied ([36c62ef](https://github.com/biplav00/stashboard/commit/36c62ef2e2ec7b4540cec678504f7bfe4fc9a38c))
+* **panel:** add clip dragging and polish popup interactions ([667d5a0](https://github.com/biplav00/stashboard/commit/667d5a072d83a79ab7b310f5b05c17dce98e054d))
+* **panel:** drag the window from anywhere and ⌥-drag clips into other apps ([4c768ea](https://github.com/biplav00/stashboard/commit/4c768ea21d198ba90f30c5e51b167658d0d3ab60))
+* **panel:** redesign popup with type icons, help overlay and safer delete ([96c589c](https://github.com/biplav00/stashboard/commit/96c589c1d732a6ceaaea9e57306d50d9089532d7))
