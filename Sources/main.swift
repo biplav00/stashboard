@@ -56,6 +56,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self, self.panel.isKeyWindow else { return e }
             return self.handleKey(e) ? nil : e
         }
+        // Dragging anywhere moves the panel; ⌥-drag is left to SwiftUI so a clip row can be dragged out.
+        // Done by hand because AppKit's move-by-background loses to the rows' drag handler.
+        var moveFrom: (mouse: NSPoint, origin: NSPoint, moving: Bool)?
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { [weak self] e in
+            guard let self, e.window === self.panel else { return e }
+            if e.type == .leftMouseDown {
+                // The right edge is left free for the overlay scroll bar, which hit-testing can't see.
+                let free = e.modifierFlags.contains(.option) || e.locationInWindow.x > self.panel.frame.width - 16
+                moveFrom = free ? nil : (NSEvent.mouseLocation, self.panel.frame.origin, false)
+                return e
+            }
+            guard let m = moveFrom else { return e }
+            let p = NSEvent.mouseLocation, dx = p.x - m.mouse.x, dy = p.y - m.mouse.y
+            // A few points of slack so a shaky click stays a click instead of nudging the window.
+            guard m.moving || hypot(dx, dy) > 4 else { return e }
+            moveFrom?.moving = true
+            let vf = self.panel.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
+            self.panel.setFrameOrigin(clamped(NSPoint(x: m.origin.x + dx, y: m.origin.y + dy), size: self.panel.frame.size, in: vf))
+            return nil
+        }
         registerHotKey()
         // Needed to auto-paste (simulated ⌘V). Without it items are only copied.
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)

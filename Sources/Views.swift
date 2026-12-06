@@ -82,8 +82,10 @@ struct CardView: View {
             .fill(selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(hover ? 0.06 : 0)))
         .contentShape(Rectangle())
         .onHover(perform: onHover)
-        .onTapGesture(count: 2) { act(.paste) }
-        .onTapGesture { act(.select) }
+        // Simultaneous taps: a plain onTapGesture(count: 2) swallows the drag on macOS.
+        .simultaneousGesture(TapGesture(count: 2).onEnded { act(.paste) })
+        .simultaneousGesture(TapGesture().onEnded { act(.select) })
+        .onDrag { NSItemProvider(object: clip.text as NSString) }  // ⌥-drag drops the clip into any app that accepts text
         .contextMenu { menuItems }
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -169,6 +171,7 @@ struct PanelView: View {
             Shortcut(keys: ["↩"], label: "Paste")
             Shortcut(keys: ["⌘", "P"], label: "Pin / unpin")
             Shortcut(keys: ["⌘", "⌫"], label: "Delete")
+            Shortcut(keys: ["⌥", "drag"], label: "Drag item out")
             Shortcut(keys: ["esc"], label: "Close")
         }
         .padding(12)
