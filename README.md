@@ -36,7 +36,7 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move selection |
 | <kbd>↩</kbd> or double-click | Paste |
 | <kbd>⌘</kbd><kbd>P</kbd> | Pin / unpin |
-| <kbd>⌫</kbd> | Delete (when search is empty) |
+| <kbd>⌘</kbd><kbd>⌫</kbd> | Delete |
 | <kbd>esc</kbd> | Close |
 
 ## Privacy

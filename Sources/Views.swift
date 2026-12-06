@@ -55,28 +55,31 @@ struct CardView: View {
     let onHover: (Bool) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                content.font(.system(size: 13)).lineLimit(3)
+        let t = clip.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = kind(of: t)
+        HStack(alignment: .top, spacing: 10) {
+            icon(k, t).frame(width: 18, height: 18)
+            VStack(alignment: .leading, spacing: 3) {
+                content(k, t).font(.system(size: 13)).lineLimit(2)
                 Text([clip.app, ago(clip.date)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 11)).foregroundStyle(.tertiary)
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 4) {
+            HStack(spacing: 2) {
                 Menu { menuItems } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .opacity(hover || selected ? 1 : 0)
                     .accessibilityLabel("More actions")
                 if clip.pinned {
-                    Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Color.accentColor)
+                    Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(.secondary)
                         .accessibilityLabel("Pinned")
                 }
             }
+            .frame(height: 18)
         }
-        .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
-        .background(RoundedRectangle(cornerRadius: 8)
-            .fill(Color.primary.opacity(selected ? 0.09 : hover ? 0.075 : 0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2))
+        .padding(.horizontal, 8).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(hover ? 0.06 : 0)))
         .contentShape(Rectangle())
         .onHover(perform: onHover)
         .onTapGesture(count: 2) { act(.paste) }
@@ -85,18 +88,23 @@ struct CardView: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    @ViewBuilder private var content: some View {
-        let t = clip.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch kind(of: t) {
-        case .url: Text(t).foregroundStyle(Color.accentColor)
-        case .code: Text(t).font(.system(size: 12, design: .monospaced))
+    /// Leading type glyph: lets you scan for "the link" or "the command" without reading every row.
+    @ViewBuilder private func icon(_ k: Kind, _ t: String) -> some View {
+        switch k {
         case .color:
-            HStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 3).fill(hexColor(t)).frame(width: 12, height: 12)
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.black.opacity(0.2), lineWidth: 0.5))
-                Text(t)
-            }
-        case .text: Text(t)
+            RoundedRectangle(cornerRadius: 4).fill(hexColor(t)).padding(2)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5).padding(2))
+        default:
+            Image(systemName: k == .url ? "link" : k == .code ? "terminal" : "text.alignleft")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func content(_ k: Kind, _ t: String) -> some View {
+        switch k {
+        case .url: Text(t).foregroundStyle(Color.accentColor).truncationMode(.middle)
+        case .code: Text(t).font(.system(size: 12, design: .monospaced))
+        case .color, .text: Text(t)
         }
     }
 
@@ -116,36 +124,22 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 18, height: 18)
-                    Text("Stashboard").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Button("Clear All", action: clearAll)
-                        .buttonStyle(.borderless).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                }
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search", text: $store.query).textFieldStyle(.plain).focused($searchFocused)
-                }
-                .padding(.horizontal, 8).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.045)))
-                .overlay(RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(searchFocused ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: searchFocused ? 1 : 0.5))
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search clipboard history", text: $store.query).textFieldStyle(.plain)
+                    .font(.system(size: 15)).focused($searchFocused)
+                clearButton
+                Button { store.showHelp.toggle() } label: { Image(systemName: store.showHelp ? "info.circle.fill" : "info.circle") }
+                    .buttonStyle(.borderless).foregroundStyle(store.showHelp ? Color.accentColor : .secondary)
+                    .help("Keyboard shortcuts").accessibilityLabel("Keyboard shortcuts")
             }
-            .padding(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
+            .padding(.horizontal, 14).frame(height: 46)
+            Divider()
 
             list
 
-            Divider()
-            HStack {
-                Shortcut(keys: ["↩"], label: "Paste"); Spacer()
-                Shortcut(keys: ["⌘", "P"], label: "Pin"); Spacer()
-                Shortcut(keys: ["⌫"], label: "Delete"); Spacer()
-                Shortcut(keys: ["esc"], label: "Close")
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
         }
+        .overlay(alignment: .topTrailing) { if store.showHelp { shortcuts } }
         .frame(width: 380, height: 500)
         .background(VisualEffect())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -153,26 +147,59 @@ struct PanelView: View {
         .onAppear { searchFocused = true }
     }
 
+    /// Clearing is destructive, so it takes two clicks: the first turns the button into a red confirmation.
+    @ViewBuilder private var clearButton: some View {
+        let n = store.clips.filter { !$0.pinned }.count
+        if store.confirmClear {
+            Button("Clear \(n) item\(n == 1 ? "" : "s")") { clearAll(); store.confirmClear = false }
+                .buttonStyle(.borderless).font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
+        } else {
+            Button { store.confirmClear = true } label: { Image(systemName: "trash") }
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .disabled(n == 0).help("Clear history (keeps pinned)")
+                .accessibilityLabel("Clear history")
+        }
+    }
+
+    private var shortcuts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Shortcuts").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            Shortcut(keys: ["⇧", "⌘", "V"], label: "Open from any app")
+            Shortcut(keys: ["↑", "↓"], label: "Move selection")
+            Shortcut(keys: ["↩"], label: "Paste")
+            Shortcut(keys: ["⌘", "P"], label: "Pin / unpin")
+            Shortcut(keys: ["⌘", "⌫"], label: "Delete")
+            Shortcut(keys: ["esc"], label: "Close")
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.regularMaterial)
+            .shadow(color: .black.opacity(0.2), radius: 8, y: 2))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+        .padding(.top, 44).padding(.trailing, 8)
+    }
+
     @ViewBuilder private var list: some View {
         let v = store.visible
         if v.isEmpty {
-            VStack(spacing: 4) {
-                Text(store.clips.isEmpty ? "Nothing copied yet" : "No results for “\(store.query)”").foregroundStyle(.secondary)
-                if store.clips.isEmpty {
-                    Text("Copy something and it will appear here").font(.system(size: 11)).foregroundStyle(.tertiary)
-                }
+            VStack(spacing: 6) {
+                Image(systemName: store.clips.isEmpty ? "doc.on.clipboard" : "magnifyingglass")
+                    .font(.system(size: 28, weight: .light)).foregroundStyle(.tertiary).padding(.bottom, 4)
+                Text(store.clips.isEmpty ? "Nothing copied yet" : "No results for “\(store.query)”")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                Text(store.clips.isEmpty ? "Copy something with ⌘C and it shows up here" : "Try a different word")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let hasPinned = v.contains(where: \.pinned)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
+                    LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(Array(v.enumerated()), id: \.element.id) { i, c in
                             if hasPinned && (i == 0 || v[i - 1].pinned != c.pinned) {
                                 Text(c.pinned ? "Pinned" : "Recent")
                                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                                    .padding(EdgeInsets(top: i == 0 ? 0 : 8, leading: 4, bottom: 2, trailing: 0))
+                                    .padding(EdgeInsets(top: i == 0 ? 2 : 10, leading: 8, bottom: 3, trailing: 0))
                                     .accessibilityAddTraits(.isHeader)
                             }
                             CardView(clip: c, selected: c.id == store.selection, hover: c.id == store.hover,
@@ -181,7 +208,7 @@ struct PanelView: View {
                                 .id(c.id)
                         }
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 10)
+                    .padding(6)
                 }
                 .onChange(of: store.selection) { _, id in if let id { proxy.scrollTo(id) } }
             }

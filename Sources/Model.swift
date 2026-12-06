@@ -45,9 +45,12 @@ func ago(_ d: Date, now: Date = Date()) -> String {
 }
 
 final class Store: ObservableObject {
-    @Published var clips: [Clip] { didSet { save() } }
-    @Published var query = "" { didSet { selection = visible.first?.id } }
-    @Published var selection: UUID?
+    // The armed "Clear N items" button disarms on anything else the user does, so a stray click can't wipe history.
+    @Published var clips: [Clip] { didSet { save(); confirmClear = false } }
+    @Published var query = "" { didSet { selection = visible.first?.id; confirmClear = false } }
+    @Published var confirmClear = false
+    @Published var showHelp = false
+    @Published var selection: UUID? { didSet { confirmClear = false } }
     @Published var hover: UUID?  // lives here: CLT-only toolchains lack SwiftUI's @State macro plugin
 
     var visible: [Clip] {

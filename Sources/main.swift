@@ -9,6 +9,11 @@ final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Keeps the whole panel inside the screen's visible area (clear of the menu bar and Dock).
+func clamped(_ o: NSPoint, size: NSSize, in vf: NSRect) -> NSPoint {
+    NSPoint(x: min(max(o.x, vf.minX), vf.maxX - size.width), y: min(max(o.y, vf.minY), vf.maxY - size.height))
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let store = Store()
     var statusItem: NSStatusItem!
@@ -96,13 +101,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let v = store.visible
         let i = v.firstIndex { $0.id == store.selection }
         let current = i.map { v[$0] }
-        switch Int(e.keyCode) {
+        let code = Int(e.keyCode), cmd = e.modifierFlags.contains(.command)
+        // Help covers the top rows: the first row key only closes it, so nothing hidden gets acted on.
+        let rowKey = [kVK_DownArrow, kVK_UpArrow, kVK_Return, kVK_ANSI_KeypadEnter].contains(code)
+            || (cmd && [kVK_Delete, kVK_ANSI_P].contains(code))
+        if rowKey && store.showHelp { store.showHelp = false; return true }
+        switch code {
         case kVK_DownArrow where !v.isEmpty: store.selection = v[min((i ?? -1) + 1, v.count - 1)].id
         case kVK_UpArrow where !v.isEmpty: store.selection = v[max((i ?? 1) - 1, 0)].id
         case kVK_Return, kVK_ANSI_KeypadEnter: if let current { paste(current) }
-        case kVK_Escape: dismiss()
-        case kVK_Delete where store.query.isEmpty: if let current { store.remove(current.id) }
-        case kVK_ANSI_P where e.modifierFlags.contains(.command): if let current { store.togglePin(current.id) }
+        case kVK_Escape:
+            if store.showHelp { store.showHelp = false } else if store.confirmClear { store.confirmClear = false } else { dismiss() }
+        // ⌘⌫ only, never on key repeat: a held key must not wipe several clips.
+        // While searching it stays the field's "delete to line start".
+        case kVK_Delete where cmd && store.query.isEmpty && !e.isARepeat: if let current { store.remove(current.id) }
+        case kVK_ANSI_P where cmd: if let current { store.togglePin(current.id) }
         default: return false
         }
         return true
@@ -113,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let front = NSWorkspace.shared.frontmostApplication
         if front != NSRunningApplication.current { previousApp = front }
         store.query = ""
+        store.showHelp = false
         store.selection = store.visible.first?.id
         // Fresh hosting view each time so the search field gets focus on appear.
         panel.contentView = NSHostingView(rootView: PanelView(
@@ -122,9 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let m = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main!
-        let vf = screen.visibleFrame, size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: min(max(m.x, vf.minX), vf.maxX - size.width),
-                                     y: min(max(m.y - size.height, vf.minY), vf.maxY - size.height)))
+        let size = panel.frame.size
+        panel.setFrameOrigin(clamped(NSPoint(x: m.x, y: m.y - size.height), size: size, in: screen.visibleFrame))
         panel.makeKeyAndOrderFront(nil)
         panel.invalidateShadow()
     }
@@ -192,6 +205,9 @@ if CommandLine.arguments.contains("--selftest") {
     assert(Store(url: tmp).clips == c, "history persists")
     s1.clearUnpinned()
     assert(s1.clips.map(\.text) == ["b"], "clear keeps pinned")
+    let vf = NSRect(x: 0, y: 0, width: 1000, height: 800), sz = NSSize(width: 380, height: 500)
+    assert(clamped(NSPoint(x: 900, y: 700), size: sz, in: vf) == NSPoint(x: 620, y: 300), "panel kept on screen")
+    assert(clamped(NSPoint(x: -50, y: -50), size: sz, in: vf) == .zero, "panel kept on screen")
     try? "garbage".write(to: tmp, atomically: true, encoding: .utf8)
     assert(Store(url: tmp).clips.isEmpty && FileManager.default.fileExists(atPath: tmp.path + ".bak"), "corrupt file kept aside")
 
