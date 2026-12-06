@@ -1,26 +1,49 @@
 name: Release
 
-# Push a tag like v0.2.0 → build, self-test, DMG, GitHub release.
+# Every push to main: release-please opens or updates a release PR that bumps the version from the
+# Conventional Commits since the last release and writes CHANGELOG.md.
+# Merging that PR tags vX.Y.Z and creates the GitHub release; the build job then attaches the DMG.
+# The build lives here, not on a tag trigger, because tags pushed with the workflow token start no workflows.
 # Run manually (Actions › Release › Run workflow) to build a test DMG without releasing.
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
-  release:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    needs: release-please
+    # always(): release-please is skipped on manual runs, which would otherwise skip this job too.
+    if: always() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.release-please.outputs.tag || github.ref }}
           fetch-depth: 0  # tags, for the version of manual builds
 
-      - name: Version from tag
-        if: github.ref_type == 'tag'
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Version from release tag
+        if: needs.release-please.outputs.created == 'true'
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
 
       - name: Build, test, package
         run: ./build.sh --test --dmg
@@ -31,10 +54,9 @@ jobs:
           name: Stashboard-dmg
           path: build/*.dmg
 
-      - name: Publish release
-        if: github.ref_type == 'tag'
+      - name: Attach DMG to the release
+        if: needs.release-please.outputs.created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" build/Stashboard-$VERSION.dmg \
-            --title "Stashboard $VERSION" --generate-notes
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: gh release upload "$TAG" "build/Stashboard-$VERSION.dmg"
