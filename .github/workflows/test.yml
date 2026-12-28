@@ -1,0 +1,22 @@
+name: Test
+
+# Every pull request: run the self-test and build the app for both architectures.
+on: pull_request
+
+permissions:
+  contents: read
+
+# A new push to the same PR stops the older run.
+concurrency:
+  group: test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The release PR only changes the version files and changelog.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Self-test and build
+        run: ./build.sh --test
