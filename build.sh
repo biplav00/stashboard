@@ -38,6 +38,11 @@ cat > $APP/Contents/Info.plist <<PLIST
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Stashboard keeps its own copy of files you copy, so you can paste them after the original is gone.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Stashboard keeps its own copy of files you copy, so you can paste them after the original is gone.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Stashboard keeps its own copy of files you copy, so you can paste them after the original is gone.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Stashboard keeps its own copy of files you copy, so you can paste them after the original is gone.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Stashboard keeps its own copy of files you copy, so you can paste them after the original is gone.</string>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict></plist>
 PLIST

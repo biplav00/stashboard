@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import ImageIO
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 struct ImageInfo: Codable, Equatable { var hash: String, width: Int, height: Int }
@@ -17,12 +18,21 @@ struct Clip: Codable, Identifiable, Equatable {
     var rich: [String]?  // formatted versions kept as blobs, by file extension: "rtf", "html"
 
     var blobs: [String] { (image == nil ? [] : ["png"]) + (rich ?? []) }
-    var blobNames: [String] { blobs.map { "\(id).\($0)" } }
+    /// "<id>.files" is a folder with our own copies of the copied files.
+    var blobNames: [String] { (blobs + (files == nil ? [] : ["files"])).map { "\(id).\($0)" } }
+    /// The type of a single copied image or video file, which gets a preview.
+    var media: UTType? {
+        guard let files, files.count == 1, let t = UTType(filenameExtension: (files[0] as NSString).pathExtension),
+              t.conforms(to: .image) || t.conforms(to: .movie) else { return nil }
+        return t
+    }
     func sameContent(as c: Clip) -> Bool { files == c.files && image?.hash == c.image?.hash && text == c.text }
 }
 
 let capChoices = [50, 100, 200, 500]
-let maxImageBytes = 20_000_000, maxRichBytes = 5_000_000
+let keepChoices = [1, 2, 7, 30, 0]  // days; 0 is forever
+
+func keepTitle(_ days: Int) -> String { days == 0 ? "Forever" : days == 1 ? "1 day" : "\(days) days" }
 
 /// Pinned first, then newest; unpinned items are capped.
 func ordered(_ clips: [Clip], cap: Int) -> [Clip] {
@@ -73,7 +83,7 @@ func fileTitle(_ paths: [String]) -> String {
     }
 }
 
-/// PNG bytes plus size and hash, or nil if it isn't an image or is too big to keep.
+/// PNG bytes plus size and hash, or nil if it isn't an image.
 func normalizedImage(_ data: Data, isPNG: Bool) -> (png: Data, info: ImageInfo)? {
     guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
           let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
@@ -86,9 +96,25 @@ func normalizedImage(_ data: Data, isPNG: Bool) -> (png: Data, info: ImageInfo)?
         guard CGImageDestinationFinalize(dst) else { return nil }
         png = out as Data
     }
-    guard png.count <= maxImageBytes else { return nil }
     let hash = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()
     return (png, ImageInfo(hash: hash, width: w, height: h))
+}
+
+/// Deletes a file or folder of ours. Copies keep their original's locks, which would otherwise make them undeletable.
+func discard(_ url: URL) {
+    let fm = FileManager.default
+    func unlock(_ path: String) {
+        guard let type = (try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType else { return }
+        lchflags(path, 0)
+        guard type != .typeSymbolicLink else { return }  // the calls below would change the file it points to
+        if let none = acl_init(0) { acl_set_file(path, ACL_TYPE_EXTENDED, none); acl_free(UnsafeMutableRawPointer(none)) }
+        guard type == .typeDirectory else { return }
+        chmod(path, 0o700)
+        for f in (try? fm.contentsOfDirectory(atPath: path)) ?? [] { unlock(path + "/" + f) }
+    }
+    if (try? fm.removeItem(at: url)) != nil || (try? fm.attributesOfItem(atPath: url.path)) == nil { return }
+    unlock(url.path)
+    do { try fm.removeItem(at: url) } catch { NSLog("Stashboard: could not delete \(url.lastPathComponent): \(error)") }
 }
 
 enum Recording: Equatable { case off, on, rejected(String) }
@@ -103,7 +129,7 @@ final class Store: ObservableObject {
             let gone = Set(oldValue.flatMap(\.blobNames)).subtracting(clips.flatMap(\.blobNames))
             if !gone.isEmpty {
                 gone.forEach { thumbs[UUID(uuidString: String($0.prefix(36))) ?? UUID()] = nil }
-                io.async { [blobDir] in gone.forEach { try? FileManager.default.removeItem(at: blobDir.appendingPathComponent($0)) } }
+                io.async { [blobDir] in gone.forEach { discard(blobDir.appendingPathComponent($0)) } }
             }
         }
     }
@@ -120,11 +146,13 @@ final class Store: ObservableObject {
     @Published var selection: UUID? { didSet { confirmClear = false } }
     @Published var hover: UUID?  // lives here: CLT-only toolchains lack SwiftUI's @State macro plugin
     @Published var thumbs: [UUID: NSImage] = [:]
+    @Published var noPreview: Set<UUID> = []  // image or video files macOS can't draw
     @Published var missing: [UUID: Int] = [:]  // how many of a clip's files are gone
 
     // Settings
     @Published var showSource: Bool { didSet { defaults.set(showSource, forKey: "showSource") } }
     @Published var cap: Int { didSet { defaults.set(cap, forKey: "historySize"); clips = ordered(clips, cap: cap) } }
+    @Published var keepDays: Int { didSet { defaults.set(keepDays, forKey: "keepDays"); prune() } }
     @Published var theme: Theme { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     @Published var dailyCheck: Bool { didSet { defaults.set(dailyCheck, forKey: "dailyUpdateCheck") } }
     @Published var hotKey: HotKey {
@@ -139,6 +167,8 @@ final class Store: ObservableObject {
     private let url: URL, blobDir: URL, defaults: UserDefaults
     /// All disk work, in order and off the main thread.
     private let io = DispatchQueue(label: "stashboard.io", qos: .utility)
+    /// Copying files gets its own queue: the main thread waits on `io`, and a slow disk must not freeze the app.
+    private let copying = DispatchQueue(label: "stashboard.copy", qos: .utility)
     private var pendingSave: DispatchWorkItem?
 
     init(url: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -149,6 +179,8 @@ final class Store: ObservableObject {
         showSource = defaults.object(forKey: "showSource") as? Bool ?? true
         let size = defaults.integer(forKey: "historySize")
         cap = capChoices.contains(size) ? size : capChoices[0]
+        let days = defaults.integer(forKey: "keepDays")
+        keepDays = keepChoices.contains(days) ? days : 0
         theme = Theme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
         dailyCheck = defaults.bool(forKey: "dailyUpdateCheck")
         let key = (defaults.object(forKey: "hotKeyCode") as? Int).flatMap(UInt32.init(exactly:))
@@ -163,7 +195,7 @@ final class Store: ObservableObject {
                 let live = Set(saved.flatMap(\.blobNames))
                 io.async { [blobDir] in
                     for f in (try? fm.contentsOfDirectory(atPath: blobDir.path)) ?? [] where !live.contains(f) {
-                        try? fm.removeItem(at: blobDir.appendingPathComponent(f))
+                        discard(blobDir.appendingPathComponent(f))
                     }
                 }
             } else {
@@ -203,6 +235,64 @@ final class Store: ObservableObject {
 
     // MARK: Blobs
 
+    var dataDir: URL { url.deletingLastPathComponent() }
+
+    private func keptURL(_ id: UUID, _ index: Int, _ path: String) -> URL {
+        blobDir.appendingPathComponent("\(id).files/\(index)/\((path as NSString).lastPathComponent)")
+    }
+
+    /// Where each file of a clip is now: the original if it's still there, else our copy, else nil.
+    func fileURLs(_ clip: Clip) -> [URL?] {
+        (clip.files ?? []).enumerated().map { i, path in
+            [URL(fileURLWithPath: path), keptURL(clip.id, i, path)].first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+
+    /// Copies files into the data folder: instant on the same disk (APFS shares the data), a real copy from another one.
+    /// A file that can't be copied is still remembered by location.
+    private func keep(_ files: [String], _ id: UUID) {
+        copying.async { [self] in
+            let fm = FileManager.default, partial = blobDir.appendingPathComponent("\(id).partial")
+            for (i, path) in files.enumerated() where canKeep(path) {
+                // Moved into place when complete, so a half-finished copy is never pasted.
+                let kept = keptURL(id, i, path), dir = kept.deletingLastPathComponent()
+                do {
+                    discard(partial)
+                    try fm.createDirectory(at: partial, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    try fm.copyItem(at: URL(fileURLWithPath: path), to: partial.appendingPathComponent(kept.lastPathComponent))
+                    try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    discard(dir)
+                    try fm.moveItem(at: partial, to: dir)
+                } catch {
+                    NSLog("Stashboard: could not keep a copy of a file: \(error)")
+                }
+            }
+            discard(partial)
+            DispatchQueue.main.async { self.dropIfGone(id, "files") }
+        }
+    }
+
+    /// Not whole disks, folders that contain our own data, or anything that would fill the startup disk.
+    private func canKeep(_ path: String) -> Bool {
+        let src = URL(fileURLWithPath: path).resolvingSymlinksInPath(), fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.isVolumeKey, .volumeIdentifierKey, .isDirectoryKey, .totalFileSizeKey, .fileSizeKey]
+        guard let v = try? src.resourceValues(forKeys: keys), v.isVolume != true,
+              !(blobDir.resolvingSymlinksInPath().path + "/").hasPrefix(src.path + "/") else { return false }
+        guard let here = try? dataDir.resourceValues(forKeys: [.volumeIdentifierKey, .volumeAvailableCapacityForImportantUsageKey]) else { return true }
+        if let a = v.volumeIdentifier, let b = here.volumeIdentifier, a.isEqual(b) { return true }
+        var room = Int(here.volumeAvailableCapacityForImportantUsage ?? 0) - 5_000_000_000 - (v.totalFileSize ?? v.fileSize ?? 0)
+        if v.isDirectory == true, let all = fm.enumerator(at: src, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let f as URL in all where room >= 0 { room -= (try? f.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+        }
+        return room >= 0
+    }
+
+    /// Data that finished saving after its clip was deleted, pushed out or merged isn't needed.
+    private func dropIfGone(_ id: UUID, _ ext: String) {
+        guard !clips.contains(where: { $0.id == id }) else { return }
+        io.async { [blobDir] in discard(blobDir.appendingPathComponent("\(id).\(ext)")) }
+    }
+
     func blobURL(_ clip: Clip, _ ext: String) -> URL { blobDir.appendingPathComponent("\(clip.id).\(ext)") }
 
     /// Goes through the queue so a blob that is still being written is complete.
@@ -233,7 +323,31 @@ final class Store: ObservableObject {
 
     func add(files: [String], app: String?) {
         let names = files.map { ($0 as NSString).lastPathComponent }.joined(separator: "\n")
-        clips = adding(Clip(text: names, app: app, files: files), to: clips, cap: cap)
+        let clip = Clip(text: names, app: app, files: files)
+        clips = adding(clip, to: clips, cap: cap)
+        guard let stored = clips.first(where: { $0.sameContent(as: clip) }) else { return }
+        thumbs[stored.id] = nil  // the file may have changed since the last copy
+        noPreview.remove(stored.id)
+        keep(files, stored.id)
+    }
+
+    /// A video copied as data rather than as a file becomes a file of ours.
+    /// Its id comes from its content, so copying it again finds the same clip.
+    func add(videoData: Data, ext: String, app: String?, now: Date = Date()) {
+        io.async { [self] in
+            let id = SHA256.hash(data: videoData).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+            let name = "Copied video.\(ext)", file = keptURL(id, 0, name)
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try videoData.write(to: file, options: .atomic)
+            } catch {
+                return NSLog("Stashboard: could not save a video: \(error)")
+            }
+            DispatchQueue.main.async {
+                self.clips = adding(Clip(id: id, text: name, app: app, date: now, files: [file.path]), to: self.clips, cap: self.cap)
+                self.dropIfGone(id, "files")
+            }
+        }
     }
 
     /// Converting and hashing a big image takes a while, so it happens on `io`; the clip appears when it's ready.
@@ -244,10 +358,7 @@ final class Store: ObservableObject {
             guard self.writeBlob(png, clip, "png") else { return }
             DispatchQueue.main.async {
                 self.clips = adding(clip, to: self.clips, cap: self.cap)
-                // Already stored, or already pushed out: the copy we just wrote isn't needed.
-                if !self.clips.contains(where: { $0.id == clip.id }) {
-                    self.io.async { try? FileManager.default.removeItem(at: self.blobURL(clip, "png")) }
-                }
+                self.dropIfGone(clip.id, "png")
             }
         }
     }
@@ -255,7 +366,9 @@ final class Store: ObservableObject {
     // MARK: Popup data
 
     func loadThumb(_ clip: Clip) {
-        guard clip.image != nil, thumbs[clip.id] == nil else { return }
+        guard thumbs[clip.id] == nil else { return }
+        if clip.media != nil { return loadFileThumb(clip) }
+        guard clip.image != nil else { return }
         let url = blobURL(clip, "png")
         DispatchQueue.global(qos: .userInitiated).async {
             // Decodes a small version straight from disk; the full image never sits in memory.
@@ -266,6 +379,18 @@ final class Store: ObservableObject {
         }
     }
 
+    private func loadFileThumb(_ clip: Clip) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let url = self.fileURLs(clip)[0] else { return }
+            let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 290, height: 64), scale: 2, representationTypes: .thumbnail)
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumb, _ in
+                DispatchQueue.main.async {
+                    if let thumb { self.thumbs[clip.id] = thumb.nsImage } else { self.noPreview.insert(clip.id) }
+                }
+            }
+        }
+    }
+
     /// Off the main thread: a path on a sleeping disk or a lost network share can take seconds to answer.
     func checkFiles() {
         let withFiles = clips.filter { $0.files != nil }
@@ -273,7 +398,7 @@ final class Store: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             var gone: [UUID: Int] = [:]
             for c in withFiles {
-                let n = c.files!.filter { !FileManager.default.fileExists(atPath: $0) }.count
+                let n = self.fileURLs(c).filter { $0 == nil }.count
                 if n > 0 { gone[c.id] = n }
             }
             DispatchQueue.main.async { if self.missing != gone { self.missing = gone } }
@@ -285,10 +410,11 @@ final class Store: ObservableObject {
     /// What ⌥-drag carries into another app.
     func dragItem(_ clip: Clip) -> NSItemProvider {
         if clip.image != nil { return NSItemProvider(contentsOf: blobURL(clip, "png")) ?? NSItemProvider() }
-        if let files = clip.files {
-            // shortcut: SwiftUI drags one item per row, so several files can only be pasted; needs an AppKit drag session.
-            guard files.count == 1 else { return NSItemProvider() }
-            return NSItemProvider(contentsOf: URL(fileURLWithPath: files[0])) ?? NSItemProvider()
+        if clip.files != nil {
+            // SwiftUI drags one item per row; AppDelegate handles rows with several files.
+            let urls = fileURLs(clip)
+            guard urls.count == 1, let url = urls[0] else { return NSItemProvider() }
+            return NSItemProvider(contentsOf: url) ?? NSItemProvider()
         }
         let p = NSItemProvider()
         for ext in clip.rich ?? [] {
@@ -323,6 +449,18 @@ final class Store: ObservableObject {
         guard let i = visible.firstIndex(where: { $0.id == id }) else { return }
         clips.removeAll { $0.id == id }
         selection = visible.isEmpty ? nil : visible[min(i, visible.count - 1)].id
+    }
+
+    /// Unpinned clips last copied or pasted more than `days` ago.
+    func expired(days: Int, now: Date = Date()) -> [Clip] {
+        days == 0 ? [] : clips.filter { !$0.pinned && now.timeIntervalSince($0.date) > Double(days) * 86400 }
+    }
+
+    func prune(now: Date = Date()) {
+        let old = Set(expired(days: keepDays, now: now).map(\.id))
+        guard !old.isEmpty else { return }
+        clips.removeAll { old.contains($0.id) }
+        if let s = selection, old.contains(s) { selection = visible.first?.id }
     }
 
     var unpinnedCount: Int { clips.filter { !$0.pinned }.count }
