@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/biplav00/stashboard/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Features
+
+* keep copies of files, lift size limits and delete items by age ([870fcf6](https://github.com/biplav00/stashboard/commit/870fcf664edebc533d17c40ddac0e517947f22ce))
+* keep copies of files, lift size limits and delete items by age ([809b61e](https://github.com/biplav00/stashboard/commit/809b61e47d602dad27ccce87bbf0365a9415870a))
+
 ## [0.3.0](https://github.com/biplav00/stashboard/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
