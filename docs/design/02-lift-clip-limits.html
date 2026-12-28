@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stashboard: image and video previews (mock)</title>
+<style>
+/* Tokens and rows carried over from 01-lift-limits.html; layout follows the 0.2 popup in Sources/Views.swift. */
+:root {
+  color-scheme: light dark;
+  --accent: #0a84ff;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --desk: light-dark(#dfe2ea, #1b1c21);
+  --panel: light-dark(#f6f6f8, #2b2b30);
+  --window: light-dark(#ececee, #29292d);
+  --group: light-dark(#f8f8f9, #323237);
+  --menu: light-dark(#fafafc, #333338);
+  --label: light-dark(#1d1d1f, #f5f5f7);
+  --label-2: light-dark(#66666c, #a9a9b0);
+  --sep: light-dark(rgba(0,0,0,.1), rgba(255,255,255,.1));
+  --edge: light-dark(rgba(0,0,0,.14), rgba(255,255,255,.15));
+  --hover: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.07));
+  --sel: color-mix(in srgb, var(--accent) 22%, transparent);
+  --ctl: light-dark(#fff, #55555c);
+  --off: light-dark(#d3d3d8, #55555c);
+  --red: light-dark(#d70015, #ff6961);
+  --shadow: 0 16px 40px light-dark(rgba(0,0,0,.18), rgba(0,0,0,.5));
+}
+:root.light { color-scheme: light } :root.dark { color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; padding: 32px 40px 80px; background: var(--desk); color: var(--label); font: 13px/1.38 var(--font); -webkit-font-smoothing: antialiased }
+header { display: flex; justify-content: space-between; align-items: center; gap: 20px }
+h1 { font-size: 20px; margin: 0 } h2 { font-size: 15px; margin: 44px 0 16px }
+.sheet { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start }
+figure { margin: 0 } figcaption { margin-bottom: 8px; color: var(--label-2); max-width: 440px }
+figcaption b { color: var(--label); font-weight: 600 }
+button, select { font: inherit; color: inherit }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
+
+.panel { position: relative; width: 380px; height: 500px; overflow: hidden; background: var(--panel); border: .5px solid var(--edge); border-radius: 14px; box-shadow: var(--shadow) }
+.top { height: 46px; padding: 0 14px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--sep); color: var(--label-2) }
+.top span { flex: 1; font-size: 15px } .top .typed { color: var(--label) } .top .on { color: var(--accent) }
+.list { padding: 6px }
+.sec { font-size: 11px; font-weight: 600; color: var(--label-2); padding: 10px 8px 3px } .sec:first-child { padding-top: 2px }
+.row { display: flex; gap: 10px; padding: 7px 8px; border-radius: 7px; margin-bottom: 1px } .row.sel { background: var(--sel) }
+.ico { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--label-2) }
+.main { flex: 1; min-width: 0 }
+.txt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.txt.code { font: 12px/1.45 var(--mono) } .meta { font-size: 11px; color: var(--label-2); margin-top: 3px }
+.gone .txt { color: var(--label-2) } .gone .meta b { color: var(--red); font-weight: 500 }
+.thumb { height: 64px; border-radius: 5px; border: .5px solid var(--edge); display: block; stroke: none }
+.dots { color: var(--label-2); letter-spacing: 1px; height: 18px; line-height: 14px; font-weight: 700 }
+.menu { background: var(--menu); border: .5px solid var(--edge); border-radius: 9px; box-shadow: var(--shadow); padding: 5px; width: 236px }
+.menu div { display: flex; justify-content: space-between; padding: 3px 10px; height: 24px; border-radius: 5px } .menu div span { color: var(--label-2) }
+.menu div.hot { background: var(--accent); color: #fff } .menu div.hot span { color: #fff }
+.menu div.dis { color: var(--label-2) }
+.menu hr, .pop hr { border: 0; border-top: 1px solid var(--sep); margin: 5px 10px }
+.panel .menu { position: absolute; right: 14px }
+.pop { position: absolute; top: 44px; right: 8px; background: var(--menu); border: .5px solid var(--edge); border-radius: 10px; box-shadow: var(--shadow); padding: 12px; font-size: 11px; color: var(--label-2); display: grid; gap: 8px }
+.pop hr { margin: 0 } .pop div { display: flex; gap: 5px; align-items: center }
+kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; font: 500 11px var(--font); color: var(--label-2); background: var(--ctl); border: .5px solid var(--edge); border-radius: 5px }
+.pop kbd + kbd { margin-left: -3px }
+
+.win { width: 440px; background: var(--window); border: .5px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden }
+.bar { height: 38px; display: flex; align-items: center; justify-content: center; font-weight: 600; position: relative }
+.bar i { position: absolute; left: 13px; width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: 20px 0 var(--off), 40px 0 var(--off) }
+.form { padding: 6px 20px 20px; display: grid; gap: 14px }
+.grp { background: var(--group); border: .5px solid var(--sep); border-radius: 8px }
+.fld { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px } .fld + .fld { border-top: 1px solid var(--sep) }
+.fld small, .err { display: block; font-size: 11px; color: var(--label-2) } .err { color: var(--red) !important }
+.right { display: flex; gap: 8px; align-items: center; flex: none }
+.sw { width: 32px; height: 19px; border-radius: 10px; background: var(--off); position: relative; flex: none } .sw::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 15px; border-radius: 50%; background: #fff } .sw.on { background: var(--accent) } .sw.on::after { left: 15px }
+.rec { min-width: 104px; height: 24px; padding: 0 10px; display: grid; place-items: center; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge) } .rec.live { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--label-2) }
+.pick { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge) }
+.lnk { color: light-dark(#0062cc, #5eb0ff) }
+
+.alert { width: 260px; padding: 18px 16px 16px; background: var(--window); border: .5px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); text-align: center }
+.alert img { width: 52px; height: 52px } .alert b { display: block; margin: 8px 0 5px } .alert p { margin: 0 0 14px; font-size: 11px }
+.btn { height: 28px; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge); display: grid; place-items: center; margin-top: 7px } .btn.pri { background: #0071e3; color: #fff; border: 0 } .btn.des { color: var(--red) }
+/* Themes: each one only overrides tokens. */
+.t { color: var(--label); --sel: color-mix(in srgb, var(--accent) 22%, transparent) }
+.t-light { color-scheme: light } .t-dark { color-scheme: dark }
+.t-paper { color-scheme: light; --panel: #f4ecdc; --menu: #fbf5e9; --label: #3a2e20; --label-2: #5f4e38; --accent: #8a3d10; --red: #a8000f; --sep: rgba(70,45,15,.15); --edge: rgba(70,45,15,.22) }
+.t-midnight { color-scheme: dark; --panel: #111a2e; --menu: #1a2540; --label: #e6ecfa; --label-2: #94a3c4; --accent: #6ea8ff; --red: #ff7d76; --sep: rgba(160,185,240,.14); --edge: rgba(160,185,240,.2) }
+.t-forest { color-scheme: dark; --panel: #15231c; --menu: #1e3027; --label: #e5f0e8; --label-2: #a3bcab; --accent: #62c08a; --red: #ff8a83; --sep: rgba(170,220,190,.14); --edge: rgba(170,220,190,.2) }
+.themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 4px 12px 12px; font-size: 11px; text-align: center }
+.tile { height: 38px; border-radius: 7px; background: var(--panel); border: .5px solid var(--edge); padding: 8px 7px; display: grid; gap: 5px; align-content: start; margin-bottom: 4px }
+.tile::before, .tile::after { content: ""; height: 5px; border-radius: 3px; background: var(--accent) } .tile::after { background: var(--label-2); width: 60% }
+.tile.split { background: linear-gradient(105deg, #f6f6f8 50%, #2b2b30 50%) }
+.pickd .tile { outline: 2px solid #0a84ff; outline-offset: 2px } .pickd { font-weight: 600 }
+.seg button { padding: 4px 12px; border: .5px solid var(--edge); background: var(--panel); border-radius: 6px } .seg [aria-pressed=true] { outline: 2px solid var(--accent) }
+.pic { position: relative; width: max-content; margin-top: 4px; border-radius: 5px; overflow: hidden }
+.pic .play { position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; border-radius: 50%; background: rgba(0,0,0,.55); fill: #fff; stroke: none }
+.wait { width: 114px; height: 64px; border-radius: 5px; background: var(--hover); margin-top: 4px; border: .5px solid var(--edge) }
+</style>
+</head>
+<body>
+<header><h1>Image and video previews: mock</h1>
+  <div class="seg" role="group" aria-label="Appearance"><button data-t="" aria-pressed="true">System</button> <button data-t="light" aria-pressed="false">Light</button> <button data-t="dark" aria-pressed="false">Dark</button></div></header>
+<main id="m"></main>
+<script>
+const svg = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16">${d}</svg>`
+const I = {
+  search: svg('<circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/>'),
+  trash: svg('<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>'),
+  info: svg('<circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.3M8 5v.1"/>'),
+  text: svg('<path d="M2 4h12M2 8h8M2 12h11"/>'),
+  rich: svg('<path d="M1.5 12 5 3.5 8.5 12M2.7 9.2h4.6"/><circle cx="12" cy="9.8" r="2.2"/><path d="M14.2 7.6V12"/>'),
+  code: svg('<rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M4 6l2 1.5L4 9M7.5 9.5h2"/>'),
+  image: svg('<rect x="1.5" y="3" width="13" height="10" rx="1.5"/><circle cx="5" cy="6.3" r="1"/><path d="m2 11.5 3.5-3 2.5 2 3-3 3.5 3.5"/>'),
+  file: svg('<path d="M4 1.5h5L12.500 5v9.500H4z"/><path d="M9 1.500V5h3.500"/>'),
+  files: svg('<path d="M5.500 3.500V1.500h5L13.500 4.500v8h-2"/><path d="M2.500 3.500h5.500l3 3v8H2.500z"/>'),
+}
+const shot = `<svg class="thumb" width="102" viewBox="0 0 102 64"><path fill="#e8ecf4" d="M0 0h102v64H0z"/><path fill="#34405e" d="M0 0h26v64H0z"/><path fill="#fff" d="M32 8h64v20H32zM32 33h30v24H32zM66 33h30v24H66z"/><path fill="#5b7bd5" d="M36 24v-6h5v6zM44 24V13h5v11zM52 24v-8h5v8zM60 24V11h5v13z"/></svg>`
+const row = (i, html, meta, c = '', cls = '') => `<div class="row ${c}"><div class="ico">${I[i]}</div><div class="main"><div class="txt ${cls}">${html}</div><div class="meta">${meta}</div></div>${c.includes('sel') ? '<div class="dots">•••</div>' : ''}</div>`
+const top_ = (q, on) => `<div class="top">${I.search}<span class="${q ? 'typed' : ''}">${q || 'Search clipboard history'}</span>${I.trash}<div class="${on ? 'on' : ''}">${I.info}</div></div>`
+const panel = (rows, o = {}) => `<div class="panel">${top_(o.q, o.pop)}<div class="list">${rows}</div>${o.pop || ''}${o.menu || ''}</div>`
+const fig = (t, d, h) => `<figure><figcaption><b>${t}</b><br>${d}</figcaption>${h}</figure>`
+const items = a => a.map(x => x === '-' ? '<hr>' : `<div class="${x[2] || ''}">${x[0]}<span>${x[1] || ''}</span></div>`).join('')
+const menu = (a, st = '') => `<div class="menu" style="${st}">${items(a)}</div>`
+const key = (k, l) => `<div>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join('')} ${l}</div>`
+
+const photo = `<svg class="thumb" width="96" viewBox="0 0 96 64"><path fill="#9cc4e4" d="M0 0h96v64H0z"/><circle cx="74" cy="15" r="7" fill="#fff3c4"/><path fill="#6f8f7a" d="M0 46 26 22l20 20 14-12 36 26v8H0z"/><path fill="#48644f" d="M0 54l34-10 62 14v6H0z"/></svg>`
+const film = `<svg class="thumb" width="114" viewBox="0 0 114 64"><path fill="#24324a" d="M0 0h114v64H0z"/><path fill="#e2915a" d="M0 34h114v10H0z"/><circle cx="57" cy="34" r="12" fill="#f6c77d"/><path fill="#18222f" d="M0 44h114v20H0z"/></svg>`
+const play = '<svg class="play" viewBox="0 0 24 24"><path d="M9.500 7.500v9l7-4.500z"/></svg>'
+const pic = (p, video) => `<div class="pic">${p}${video ? play : ''}</div>`
+const vid = c => row('file', 'Demo-recording.mov' + pic(film, 1), 'Finder · 2m ago · ~/Downloads', c)
+const pho = c => row('file', 'IMG_2041.heic' + pic(photo), 'Finder · 8m ago · ~/Pictures/Trip', c)
+const fld = (l, r) => `<div class="fld"><div>${l}</div><div class="right"><div class="pick">${r} <span>⌄</span></div></div></div>`
+const keep = v => `<div class="win"><div class="bar"><i></i>Stashboard Settings</div><div class="form"><div class="grp">${fld('Keep in history', '50 items')}${fld('Keep items for<small>Older items and their saved files are deleted. Pinned items are always kept.</small>', v)}</div></div></div>`
+const many = row('files', 'IMG_2041.heic, IMG_2042.heic and 3 more', 'Finder · 1h ago · ~/Pictures/Trip')
+const pdf = row('file', 'Invoice-0142.pdf', 'Finder · 25m ago · ~/Documents')
+const text = row('text', 'Thanks! See you at 4', 'Messages · 12m ago')
+
+document.getElementById('m').innerHTML = `
+<h2>Now and proposed</h2><div class="sheet">
+${fig('Now', 'Copied image and video files show only a name.', panel(row('file', 'Demo-recording.mov', 'Finder · 2m ago · ~/Downloads', 'sel') + row('file', 'IMG_2041.heic', 'Finder · 8m ago · ~/Pictures/Trip') + text + pdf + many))}
+${fig('Proposed', 'One image or video file shows its picture under the name. Videos get a play mark; it is a label, not a player.', panel(vid('sel') + pho('') + text + pdf + many))}
+</div>
+<h2>Other states</h2><div class="sheet">
+${fig('Loading, and no preview', 'Loading keeps the space, so rows don’t jump. If macOS can’t read the file, the row shows only the name, as now.', panel(row('file', 'Demo-recording.mov<div class="wait"></div>', 'Finder · Just now · ~/Downloads', 'sel') + row('file', 'old-camera.avi', 'Finder · 3m ago · ~/Movies') + text))}
+${fig('File not found', 'No picture, and Paste is disabled, as now.', panel(row('file', 'Demo-recording.mov', 'Finder · 2d ago · <b>File not found</b>', 'gone sel') + pho('') + text))}
+</div>
+<h2>Keep items for</h2><div class="sheet">
+${fig('Settings', 'New row under history size. Forever is the default, so an update never deletes anything by itself.', keep('Forever'))}
+${fig('Choices', 'Whichever limit is reached first applies: age or number of items.', keep('2 days') + `<div class="menu" style="width:130px;margin:8px 0 0 auto">${['1 day', '2 days', '7 days', '30 days', 'Forever'].map(x => `<div class="${x === '2 days' ? 'hot' : ''}">${x}</div>`).join('')}</div>`)}
+${fig('Confirmation', 'Only when the new choice would delete something now.', '<div class="alert"><img src="../../Resources/AppIcon.png" alt=""><b>Delete 14 items older than 2 days?</b><p>Pinned items are kept. You can’t undo this.</p><div class="btn pri">Cancel</div><div class="btn des">Delete</div></div>')}
+</div>`
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  document.documentElement.className = b.dataset.t
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b))
+})
+if (location.hash) document.querySelector(`[data-t="${location.hash.slice(1)}"]`)?.click()
+</script>
+</body>
+</html>
