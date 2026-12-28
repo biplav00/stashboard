@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import Carbon.HIToolbox
 
-let releasesURL = URL(string: "https://github.com/biplav00/stashboard/releases/latest")!
-
 /// Borderless panels refuse key status by default; we need it for typing in search.
 final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -14,29 +12,36 @@ func clamped(_ o: NSPoint, size: NSSize, in vf: NSRect) -> NSPoint {
     NSPoint(x: min(max(o.x, vf.minX), vf.maxX - size.width), y: min(max(o.y, vf.minY), vf.maxY - size.height))
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    let store = Store()
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+    let store: Store
     var statusItem: NSStatusItem!
     var panel: KeyPanel!
     var lastChange = NSPasteboard.general.changeCount
     var previousApp: NSRunningApplication?
     var hotKeyRef: EventHotKeyRef?
+    var showItem: NSMenuItem!, updateItem: NSMenuItem!
+    var settingsWindow: NSWindow?
+    var lastUpdateCheck = Date.distantPast
+    var checkingForUpdates = false
+
+    init(store: Store = Store()) { self.store = store }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = menuBarGlyph()
         statusItem.button?.setAccessibilityLabel("Stashboard")
         let menu = NSMenu()
-        func item(_ title: String, _ action: Selector, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command) {
+        @discardableResult func item(_ title: String, _ action: Selector, _ key: String = "") -> NSMenuItem {
             let i = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
-            i.keyEquivalentModifierMask = mods
             i.target = self
+            return i
         }
-        item("Show History", #selector(show), "v", [.command, .shift])
-        item("Clear History", #selector(clear))
+        showItem = item("Show History", #selector(show))
+        item("Clear History…", #selector(clear))
         menu.addItem(.separator())
+        item("Settings…", #selector(showSettings), ",")
         item("About Stashboard", #selector(about))
-        item("Check for Updates…", #selector(checkForUpdates))
+        updateItem = item("Check for Updates…", #selector(checkForUpdates))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Stashboard", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
@@ -51,10 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.delegate = self
 
         // shortcut: polling is the only public way to watch NSPasteboard; 0.5s is cheap.
-        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        timer.tolerance = 0.1  // lets macOS batch our wake-ups with others to save power
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, self.panel.isKeyWindow else { return e }
-            return self.handleKey(e) ? nil : e
+            guard let self else { return e }
+            if self.panel.isKeyWindow { return self.handleKey(e) ? nil : e }
+            if self.settingsWindow?.isKeyWindow == true { return self.handleSettingsKey(e) ? nil : e }
+            return e
         }
         // Dragging anywhere moves the panel; ⌥-drag is left to SwiftUI so a clip row can be dragged out.
         // Done by hand because AppKit's move-by-background loses to the rows' drag handler.
@@ -76,7 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.panel.setFrameOrigin(clamped(NSPoint(x: m.origin.x + dx, y: m.origin.y + dy), size: self.panel.frame.size, in: vf))
             return nil
         }
-        registerHotKey()
+        installHotKeyHandler()
+        _ = registerHotKey(store.hotKey)
+        showHotKeyInMenu()
+        if store.dailyCheck { checkQuietly() }
         // Needed to auto-paste (simulated ⌘V). Without it items are only copied.
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
@@ -100,21 +111,130 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChange else { return }
         lastChange = pb.changeCount
+        record(pb, app: NSWorkspace.shared.frontmostApplication?.localizedName)
+    }
+
+    func record(_ pb: NSPasteboard, app: String?) {
         // Password managers mark secrets with these (nspasteboard.org convention): never store them.
         let skip = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"].map { NSPasteboard.PasteboardType($0) }
         if pb.types?.contains(where: skip.contains) == true { return }
-        guard let s = pb.string(forType: .string), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        store.add(s, app: NSWorkspace.shared.frontmostApplication?.localizedName)
+        let types = Set(pb.types ?? [])
+        // Files first: Finder also offers their names as text. Text before image: spreadsheets also offer a picture of the cells.
+        if types.contains(.fileURL),
+           let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            store.add(files: urls.map(\.path), app: app)
+        } else if let s = pb.string(forType: .string), s.contains(where: { !$0.isWhitespace }) {
+            var rich: [String: Data] = [:]
+            for (type, ext) in [(NSPasteboard.PasteboardType.rtf, "rtf"), (.html, "html")] where types.contains(type) {
+                if let d = pb.data(forType: type), !d.isEmpty, d.count <= maxRichBytes { rich[ext] = d }
+            }
+            store.add(s, rich: rich, app: app)
+        } else if let type = [NSPasteboard.PasteboardType.png, .tiff].first(where: types.contains), let d = pb.data(forType: type) {
+            store.add(imageData: d, isPNG: type == .png, app: app)
+        }
     }
 
-    func registerHotKey() {
+    func installHotKeyHandler() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, ctx in
             Unmanaged<AppDelegate>.fromOpaque(ctx!).takeUnretainedValue().show()
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
-        RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(cmdKey | shiftKey),
-                            EventHotKeyID(signature: 0x5354_4842, id: 1), GetApplicationEventTarget(), 0, &hotKeyRef)
+    }
+
+    func registerHotKey(_ k: HotKey) -> Bool {
+        unregisterHotKey()
+        return RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: 0x5354_4842, id: 1),
+                                   GetApplicationEventTarget(), 0, &hotKeyRef) == noErr
+    }
+
+    func unregisterHotKey() {
+        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        hotKeyRef = nil
+    }
+
+    func showHotKeyInMenu() {
+        showItem.keyEquivalent = store.hotKey.character?.lowercased() ?? ""
+        showItem.keyEquivalentModifierMask = store.hotKey.modifierFlags
+    }
+
+    // MARK: Settings
+
+    @objc func showSettings() {
+        if settingsWindow == nil {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(store: store, act: SettingsActions(
+                record: { [weak self] in self?.toggleRecording() },
+                resetHotKey: { [weak self] in self?.setHotKey(.standard) },
+                setCap: { [weak self] in self?.setCap($0) },
+                setLogin: { [weak self] in self?.store.login = .set($0) },
+                setDaily: { [weak self] on in
+                    self?.store.dailyCheck = on
+                    if on { self?.checkQuietly() }
+                }))))
+            w.title = "Stashboard Settings"
+            w.styleMask = [.titled, .closable]
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            settingsWindow = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func toggleRecording() {
+        if store.recording != .off { return stopRecording() }
+        store.recording = .on
+        unregisterHotKey()  // so pressing the current shortcut records it instead of opening the popup
+    }
+
+    func stopRecording() {
+        guard store.recording != .off else { return }
+        store.recording = .off
+        _ = registerHotKey(store.hotKey)
+    }
+
+    func setHotKey(_ k: HotKey) {
+        if let why = k.problem { store.recording = .rejected(why); return }
+        guard registerHotKey(k) else { store.recording = .rejected("macOS won’t allow that one"); return }
+        store.hotKey = k
+        store.recording = .off
+        showHotKeyInMenu()
+    }
+
+    func handleSettingsKey(_ e: NSEvent) -> Bool {
+        let k = HotKey(e)
+        if store.recording != .off {
+            if k.code == UInt32(kVK_Escape) { stopRecording() } else if !e.isARepeat { setHotKey(k) }
+            return true
+        }
+        // A menu bar app has no File menu to provide ⌘W.
+        if k.mods == UInt32(cmdKey) && k.character == "w" { settingsWindow?.close(); return true }
+        return false
+    }
+
+    func setCap(_ n: Int) {
+        let extra = store.unpinnedCount - n
+        if extra > 0 && !confirmDelete("Delete the \(extra) oldest item\(extra == 1 ? "" : "s")?",
+                                       "Keeping \(n) items removes the rest. Pinned items are kept.", button: "Delete") {
+            store.objectWillChange.send()  // puts the picker back
+            return
+        }
+        store.cap = n
+    }
+
+    func confirmDelete(_ title: String, _ text: String, button: String) -> Bool {
+        alert(title, text, ["Cancel", button], destructive: 1) == 1
+    }
+
+    /// Shows a message and returns the index of the button chosen. The first button is the default.
+    func alert(_ title: String, _ text: String, _ buttons: [String], destructive: Int? = nil) -> Int {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        for (i, b) in buttons.enumerated() { a.addButton(withTitle: b).hasDestructiveAction = i == destructive }
+        NSApp.activate(ignoringOtherApps: true)
+        return a.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 
     func handleKey(_ e: NSEvent) -> Bool {
@@ -129,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch code {
         case kVK_DownArrow where !v.isEmpty: store.selection = v[min((i ?? -1) + 1, v.count - 1)].id
         case kVK_UpArrow where !v.isEmpty: store.selection = v[max((i ?? 1) - 1, 0)].id
-        case kVK_Return, kVK_ANSI_KeypadEnter: if let current { paste(current) }
+        case kVK_Return, kVK_ANSI_KeypadEnter: if let current { paste(current, plain: e.modifierFlags.contains(.shift)) }
         case kVK_Escape:
             if store.showHelp { store.showHelp = false } else if store.confirmClear { store.confirmClear = false } else { dismiss() }
         // ⌘⌫ only, never on key repeat: a held key must not wipe several clips.
@@ -148,6 +268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         store.query = ""
         store.showHelp = false
         store.selection = store.visible.first?.id
+        store.checkFiles()
+        if store.dailyCheck && Date().timeIntervalSince(lastUpdateCheck) > 86400 { checkQuietly() }
+        panel.appearance = store.theme.appearance
         // Fresh hosting view each time so the search field gets focus on appear.
         panel.contentView = NSHostingView(rootView: PanelView(
             store: store,
@@ -166,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch action {
         case .select: store.selection = clip.id
         case .paste: paste(clip)
+        case .pastePlain: paste(clip, plain: true)
         case .pin: store.togglePin(clip.id)
         case .delete: store.remove(clip.id)
         }
@@ -176,24 +300,99 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         previousApp?.activate()
     }
 
-    func windowDidResignKey(_ n: Notification) { panel.orderOut(nil) }
+    func windowDidResignKey(_ n: Notification) {
+        guard n.object as? NSWindow === panel else { return stopRecording() }
+        panel.orderOut(nil)
+        if store.thumbs.count > 100 { store.thumbs = [:] }  // after a long scroll, give the memory back
+    }
 
-    @objc func clear() { store.clearUnpinned() }
+    func windowDidBecomeKey(_ n: Notification) {
+        // It may have been changed in System Settings meanwhile.
+        if n.object as? NSWindow === settingsWindow { store.login = .current }
+    }
+
+    func applicationWillTerminate(_ n: Notification) { store.flush() }
+
+    func validateMenuItem(_ i: NSMenuItem) -> Bool { i.action != #selector(clear) || store.unpinnedCount > 0 }
+
+    @objc func clear() {
+        let n = store.unpinnedCount
+        if confirmDelete("Clear \(n) item\(n == 1 ? "" : "s")?", "Pinned items are kept. You can’t undo this.", button: "Clear") {
+            store.clearUnpinned()
+        }
+    }
 
     @objc func about() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(nil)
     }
 
-    @objc func checkForUpdates() { NSWorkspace.shared.open(releasesURL) }
+    // MARK: Updates
 
-    func paste(_ clip: Clip) {
-        // shortcut: plain text only (formatting/images dropped); store NSPasteboardItems if rich content is needed.
-        let pb = NSPasteboard.general
+    var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+
+    /// The daily check: no message, it only renames the menu item. Runs at launch and when the popup opens, so no timer.
+    func checkQuietly() {
+        lastUpdateCheck = Date()
+        Release.fetchLatest { [weak self] in if let r = $0 { self?.showInMenu(r) } }
+    }
+
+    func showInMenu(_ r: Release) {
+        updateItem.title = isNewer(r.version, than: version) ? "Update to \(r.version)…" : "Check for Updates…"
+    }
+
+    @objc func checkForUpdates() {
+        guard !checkingForUpdates else { return }
+        checkingForUpdates = true
+        Release.fetchLatest { [weak self] release in
+            guard let self else { return }
+            self.checkingForUpdates = false
+            guard let release else {
+                if self.alert("Couldn’t check for updates", "Check your internet connection and try again.", ["OK", "Open Releases Page"]) == 1 {
+                    NSWorkspace.shared.open(releasesURL)
+                }
+                return
+            }
+            self.showInMenu(release)
+            guard isNewer(release.version, than: self.version) else {
+                _ = self.alert("You’re up to date", "Stashboard \(self.version) is the latest version.", ["OK"])
+                return
+            }
+            switch self.alert("Stashboard \(release.version) is available",
+                              "You have \(self.version). After installing, macOS will ask you to allow Accessibility again.",
+                              ["Download", "What’s New", "Later"]) {
+            case 0: NSWorkspace.shared.open(release.download)
+            case 1: NSWorkspace.shared.open(releasesURL)
+            default: break
+            }
+        }
+    }
+
+    // MARK: Paste
+
+    /// Puts the clip on the pasteboard; false if there is nothing left to paste (its files or image are gone).
+    func write(_ clip: Clip, plain: Bool, to pb: NSPasteboard) -> Bool {
+        if let files = clip.files {
+            let urls = files.filter { FileManager.default.fileExists(atPath: $0) }.map { NSURL(fileURLWithPath: $0) }
+            guard !urls.isEmpty else { return false }
+            pb.clearContents()
+            return pb.writeObjects(urls)
+        }
+        if clip.image != nil {
+            guard let png = store.blob(clip, "png") else { return false }
+            pb.clearContents()
+            return pb.setData(png, forType: .png)
+        }
+        let rich = plain ? [] : (clip.rich ?? []).compactMap { ext in store.blob(clip, ext).map { (ext, $0) } }
         pb.clearContents()
-        pb.setString(clip.text, forType: .string)
-        lastChange = pb.changeCount  // our own write: don't record it as a new copy
-        store.add(clip.text, app: clip.app)
+        for (ext, data) in rich { pb.setData(data, forType: ext == "rtf" ? .rtf : .html) }
+        return pb.setString(clip.text, forType: .string)
+    }
+
+    func paste(_ clip: Clip, plain: Bool = false) {
+        guard write(clip, plain: plain, to: .general) else { return store.checkFiles() }
+        lastChange = NSPasteboard.general.changeCount  // our own write: don't record it as a new copy
+        store.touch(clip.id)
         dismiss()
         guard AXIsProcessTrusted() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -207,36 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-if CommandLine.arguments.contains("--selftest") {
-    let t0 = Date(timeIntervalSince1970: 1_000_000)
-    var c = adding("a", app: "X", to: [], now: t0)
-    c = adding("b", app: "Y", to: c, now: t0 + 1)
-    assert(c.map(\.text) == ["b", "a"])
-    c = adding("a", app: nil, to: c, now: t0 + 2)
-    assert(c.map(\.text) == ["a", "b"] && c[0].app == "X", "re-copy moves to top, no duplicate")
-    c[1].pinned = true
-    assert(ordered(c).map(\.text) == ["b", "a"], "pinned first")
-    var many = c
-    for n in 0..<(maxRecent + 10) { many = adding("\(n)", app: nil, to: many, now: t0 + 10 + Double(n)) }
-    assert(many.filter { !$0.pinned }.count == maxRecent && many[0].text == "b", "cap applies to unpinned only")
-
-    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("stashboard-selftest-\(UUID()).json")
-    let s1 = Store(url: tmp); s1.clips = c
-    assert(Store(url: tmp).clips == c, "history persists")
-    s1.clearUnpinned()
-    assert(s1.clips.map(\.text) == ["b"], "clear keeps pinned")
-    let vf = NSRect(x: 0, y: 0, width: 1000, height: 800), sz = NSSize(width: 380, height: 500)
-    assert(clamped(NSPoint(x: 900, y: 700), size: sz, in: vf) == NSPoint(x: 620, y: 300), "panel kept on screen")
-    assert(clamped(NSPoint(x: -50, y: -50), size: sz, in: vf) == .zero, "panel kept on screen")
-    try? "garbage".write(to: tmp, atomically: true, encoding: .utf8)
-    assert(Store(url: tmp).clips.isEmpty && FileManager.default.fileExists(atPath: tmp.path + ".bak"), "corrupt file kept aside")
-
-    assert(kind(of: "https://x.com/a") == .url && kind(of: "#8B5CF6") == .color)
-    assert(kind(of: "git status") == .code && kind(of: "Thanks! See you") == .text)
-    assert(ago(t0, now: t0 + 30) == "Just now" && ago(t0, now: t0 + 240) == "4m ago" && ago(t0, now: t0 + 90000) == "1d ago")
-    print("selftest ok")
-    exit(0)
-}
+if CommandLine.arguments.contains("--selftest") { selfTest() }
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
