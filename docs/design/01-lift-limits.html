@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stashboard: lift the limits (mock)</title>
+<style>
+/* Tokens carried over from docs/mock.html; layout follows the 0.2 popup in Sources/Views.swift. */
+:root {
+  color-scheme: light dark;
+  --accent: #0a84ff;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --desk: light-dark(#dfe2ea, #1b1c21);
+  --panel: light-dark(#f6f6f8, #2b2b30);
+  --window: light-dark(#ececee, #29292d);
+  --group: light-dark(#f8f8f9, #323237);
+  --menu: light-dark(#fafafc, #333338);
+  --label: light-dark(#1d1d1f, #f5f5f7);
+  --label-2: light-dark(#66666c, #a9a9b0);
+  --sep: light-dark(rgba(0,0,0,.1), rgba(255,255,255,.1));
+  --edge: light-dark(rgba(0,0,0,.14), rgba(255,255,255,.15));
+  --hover: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.07));
+  --sel: color-mix(in srgb, var(--accent) 22%, transparent);
+  --ctl: light-dark(#fff, #55555c);
+  --off: light-dark(#d3d3d8, #55555c);
+  --red: light-dark(#d70015, #ff6961);
+  --shadow: 0 16px 40px light-dark(rgba(0,0,0,.18), rgba(0,0,0,.5));
+}
+:root.light { color-scheme: light } :root.dark { color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; padding: 32px 40px 80px; background: var(--desk); color: var(--label); font: 13px/1.38 var(--font); -webkit-font-smoothing: antialiased }
+header { display: flex; justify-content: space-between; align-items: center; gap: 20px }
+h1 { font-size: 20px; margin: 0 } h2 { font-size: 15px; margin: 44px 0 16px }
+.sheet { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start }
+figure { margin: 0 } figcaption { margin-bottom: 8px; color: var(--label-2); max-width: 440px }
+figcaption b { color: var(--label); font-weight: 600 }
+button, select { font: inherit; color: inherit }
+svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
+
+.panel { position: relative; width: 380px; height: 500px; overflow: hidden; background: var(--panel); border: .5px solid var(--edge); border-radius: 14px; box-shadow: var(--shadow) }
+.top { height: 46px; padding: 0 14px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--sep); color: var(--label-2) }
+.top span { flex: 1; font-size: 15px } .top .typed { color: var(--label) } .top .on { color: var(--accent) }
+.list { padding: 6px }
+.sec { font-size: 11px; font-weight: 600; color: var(--label-2); padding: 10px 8px 3px } .sec:first-child { padding-top: 2px }
+.row { display: flex; gap: 10px; padding: 7px 8px; border-radius: 7px; margin-bottom: 1px } .row.sel { background: var(--sel) }
+.ico { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--label-2) }
+.main { flex: 1; min-width: 0 }
+.txt { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
+.txt.code { font: 12px/1.45 var(--mono) } .meta { font-size: 11px; color: var(--label-2); margin-top: 3px }
+.gone .txt { color: var(--label-2) } .gone .meta b { color: var(--red); font-weight: 500 }
+.thumb { height: 64px; border-radius: 5px; border: .5px solid var(--edge); display: block; stroke: none }
+.dots { color: var(--label-2); letter-spacing: 1px; height: 18px; line-height: 14px; font-weight: 700 }
+.menu { background: var(--menu); border: .5px solid var(--edge); border-radius: 9px; box-shadow: var(--shadow); padding: 5px; width: 236px }
+.menu div { display: flex; justify-content: space-between; padding: 3px 10px; height: 24px; border-radius: 5px } .menu div span { color: var(--label-2) }
+.menu div.hot { background: var(--accent); color: #fff } .menu div.hot span { color: #fff }
+.menu div.dis { color: var(--label-2) }
+.menu hr, .pop hr { border: 0; border-top: 1px solid var(--sep); margin: 5px 10px }
+.panel .menu { position: absolute; right: 14px }
+.pop { position: absolute; top: 44px; right: 8px; background: var(--menu); border: .5px solid var(--edge); border-radius: 10px; box-shadow: var(--shadow); padding: 12px; font-size: 11px; color: var(--label-2); display: grid; gap: 8px }
+.pop hr { margin: 0 } .pop div { display: flex; gap: 5px; align-items: center }
+kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; font: 500 11px var(--font); color: var(--label-2); background: var(--ctl); border: .5px solid var(--edge); border-radius: 5px }
+.pop kbd + kbd { margin-left: -3px }
+
+.win { width: 440px; background: var(--window); border: .5px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden }
+.bar { height: 38px; display: flex; align-items: center; justify-content: center; font-weight: 600; position: relative }
+.bar i { position: absolute; left: 13px; width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: 20px 0 var(--off), 40px 0 var(--off) }
+.form { padding: 6px 20px 20px; display: grid; gap: 14px }
+.grp { background: var(--group); border: .5px solid var(--sep); border-radius: 8px }
+.fld { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px } .fld + .fld { border-top: 1px solid var(--sep) }
+.fld small, .err { display: block; font-size: 11px; color: var(--label-2) } .err { color: var(--red) !important }
+.right { display: flex; gap: 8px; align-items: center; flex: none }
+.sw { width: 32px; height: 19px; border-radius: 10px; background: var(--off); position: relative; flex: none } .sw::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 15px; border-radius: 50%; background: #fff } .sw.on { background: var(--accent) } .sw.on::after { left: 15px }
+.rec { min-width: 104px; height: 24px; padding: 0 10px; display: grid; place-items: center; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge) } .rec.live { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--label-2) }
+.pick { height: 24px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge) }
+.lnk { color: light-dark(#0062cc, #5eb0ff) }
+
+.alert { width: 260px; padding: 18px 16px 16px; background: var(--window); border: .5px solid var(--edge); border-radius: 12px; box-shadow: var(--shadow); text-align: center }
+.alert img { width: 52px; height: 52px } .alert b { display: block; margin: 8px 0 5px } .alert p { margin: 0 0 14px; font-size: 11px }
+.btn { height: 28px; border-radius: 6px; background: var(--ctl); border: .5px solid var(--edge); display: grid; place-items: center; margin-top: 7px } .btn.pri { background: #0071e3; color: #fff; border: 0 } .btn.des { color: var(--red) }
+/* Themes: each one only overrides tokens. */
+.t { color: var(--label); --sel: color-mix(in srgb, var(--accent) 22%, transparent) }
+.t-light { color-scheme: light } .t-dark { color-scheme: dark }
+.t-paper { color-scheme: light; --panel: #f4ecdc; --menu: #fbf5e9; --label: #3a2e20; --label-2: #5f4e38; --accent: #8a3d10; --red: #a8000f; --sep: rgba(70,45,15,.15); --edge: rgba(70,45,15,.22) }
+.t-midnight { color-scheme: dark; --panel: #111a2e; --menu: #1a2540; --label: #e6ecfa; --label-2: #94a3c4; --accent: #6ea8ff; --red: #ff7d76; --sep: rgba(160,185,240,.14); --edge: rgba(160,185,240,.2) }
+.t-forest { color-scheme: dark; --panel: #15231c; --menu: #1e3027; --label: #e5f0e8; --label-2: #a3bcab; --accent: #62c08a; --red: #ff8a83; --sep: rgba(170,220,190,.14); --edge: rgba(170,220,190,.2) }
+.themes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 4px 12px 12px; font-size: 11px; text-align: center }
+.tile { height: 38px; border-radius: 7px; background: var(--panel); border: .5px solid var(--edge); padding: 8px 7px; display: grid; gap: 5px; align-content: start; margin-bottom: 4px }
+.tile::before, .tile::after { content: ""; height: 5px; border-radius: 3px; background: var(--accent) } .tile::after { background: var(--label-2); width: 60% }
+.tile.split { background: linear-gradient(105deg, #f6f6f8 50%, #2b2b30 50%) }
+.pickd .tile { outline: 2px solid #0a84ff; outline-offset: 2px } .pickd { font-weight: 600 }
+.seg button { padding: 4px 12px; border: .5px solid var(--edge); background: var(--panel); border-radius: 6px } .seg [aria-pressed=true] { outline: 2px solid var(--accent) }
+</style>
+</head>
+<body>
+<header><h1>Lift the limits: mock</h1>
+  <div class="seg" role="group" aria-label="Appearance"><button data-t="" aria-pressed="true">System</button> <button data-t="light" aria-pressed="false">Light</button> <button data-t="dark" aria-pressed="false">Dark</button></div></header>
+<main id="m"></main>
+<script>
+const svg = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16">${d}</svg>`
+const I = {
+  search: svg('<circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/>'),
+  trash: svg('<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>'),
+  info: svg('<circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.3M8 5v.1"/>'),
+  text: svg('<path d="M2 4h12M2 8h8M2 12h11"/>'),
+  rich: svg('<path d="M1.5 12 5 3.5 8.5 12M2.7 9.2h4.6"/><circle cx="12" cy="9.8" r="2.2"/><path d="M14.2 7.6V12"/>'),
+  code: svg('<rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M4 6l2 1.5L4 9M7.5 9.5h2"/>'),
+  image: svg('<rect x="1.5" y="3" width="13" height="10" rx="1.5"/><circle cx="5" cy="6.3" r="1"/><path d="m2 11.5 3.5-3 2.5 2 3-3 3.5 3.5"/>'),
+  file: svg('<path d="M4 1.5h5L12.500 5v9.500H4z"/><path d="M9 1.500V5h3.500"/>'),
+  files: svg('<path d="M5.500 3.500V1.500h5L13.500 4.500v8h-2"/><path d="M2.500 3.500h5.500l3 3v8H2.500z"/>'),
+}
+const shot = `<svg class="thumb" width="102" viewBox="0 0 102 64"><path fill="#e8ecf4" d="M0 0h102v64H0z"/><path fill="#34405e" d="M0 0h26v64H0z"/><path fill="#fff" d="M32 8h64v20H32zM32 33h30v24H32zM66 33h30v24H66z"/><path fill="#5b7bd5" d="M36 24v-6h5v6zM44 24V13h5v11zM52 24v-8h5v8zM60 24V11h5v13z"/></svg>`
+const row = (i, html, meta, c = '', cls = '') => `<div class="row ${c}"><div class="ico">${I[i]}</div><div class="main"><div class="txt ${cls}">${html}</div><div class="meta">${meta}</div></div>${c.includes('sel') ? '<div class="dots">•••</div>' : ''}</div>`
+const top_ = (q, on) => `<div class="top">${I.search}<span class="${q ? 'typed' : ''}">${q || 'Search clipboard history'}</span>${I.trash}<div class="${on ? 'on' : ''}">${I.info}</div></div>`
+const panel = (rows, o = {}) => `<div class="panel">${top_(o.q, o.pop)}<div class="list">${rows}</div>${o.pop || ''}${o.menu || ''}</div>`
+const fig = (t, d, h) => `<figure><figcaption><b>${t}</b><br>${d}</figcaption>${h}</figure>`
+const items = a => a.map(x => x === '-' ? '<hr>' : `<div class="${x[2] || ''}">${x[0]}<span>${x[1] || ''}</span></div>`).join('')
+const menu = (a, st = '') => `<div class="menu" style="${st}">${items(a)}</div>`
+const key = (k, l) => `<div>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join('')} ${l}</div>`
+const sw = on => `<div class="sw ${on ? 'on' : ''}"></div>`
+const fld = (l, r, note = '') => `<div class="fld"><div>${l}${note}</div><div class="right">${r}</div></div>`
+const small = s => `<small>${s}</small>`
+const T = ['System', 'Light', 'Dark', 'Paper', 'Midnight', 'Forest']
+const themes = sel => `<div class="grp"><div class="fld"><div>Theme</div></div><div class="themes">${T.map(t => `<div class="${t === sel ? 'pickd' : ''}"><div class="t t-${t.toLowerCase()}"><div class="tile ${t === 'System' ? 'split' : ''}"></div></div>${t}</div>`).join('')}</div></div>`
+const settings = (o = {}) => `<div class="win"><div class="bar"><i></i>Stashboard Settings</div><div class="form">
+  <div class="grp">${fld('Open Stashboard with', o.rec || '<div class="rec">⇧⌘V</div>', o.recNote)}${fld('Keep in history', '<div class="pick">50 items <span>⌄</span></div>', small('Pinned items are always kept.'))}</div>
+  ${themes(o.theme || 'System')}
+  <div class="grp">${fld('Open at login', sw(o.login), o.loginNote)}</div>
+  <div class="grp">${fld('Check for updates daily', sw(o.daily), small('Asks GitHub for the latest version. Nothing about you or your clipboard is sent.'))}</div></div></div>`
+const alert_ = (b, p, btns) => `<div class="alert"><img src="../../Resources/AppIcon.png" alt=""><b>${b}</b><p>${p}</p>${btns.map(([t, c]) => `<div class="btn ${c || ''}">${t}</div>`).join('')}</div>`
+
+const img = c => row('image', shot, 'Screenshot · 1m ago · 1440 × 900', c)
+const rich = c => row('rich', 'Q1 goals: ship the new onboarding and cut support tickets by a third', 'Pages · 12m ago', c)
+const one = row('file', 'Invoice-0142.pdf', 'Finder · 25m ago · ~/Documents')
+const many = row('files', 'IMG_2041.heic, IMG_2042.heic and 3 more', 'Finder · 1h ago · ~/Pictures/Trip')
+const gone = c => row('file', 'draft-v2.key', 'Finder · 2d ago · <b>File not found</b>', 'gone ' + c)
+const pinned = '<div class="sec">Pinned</div>' + row('code', 'ssh deploy@staging.internal', 'Terminal · 3d ago', '', 'code') + '<div class="sec">Recent</div>'
+const tray = (upd) => menu([['Show History', '⇧⌘V'], ['Clear History…'], '-', ['Settings…', '⌘,'], ['About Stashboard'], [upd || 'Check for Updates…', '', upd ? 'hot' : ''], '-', ['Quit Stashboard', '⌘Q']])
+
+document.getElementById('m').innerHTML = `
+<h2>Popup</h2><div class="sheet">
+${fig('New item types', 'Image with thumbnail, formatted text, one file, several files, missing file.', panel(pinned + img('sel') + rich('') + one + many + gone('')))}
+${fig('Actions on formatted text', '“Paste as Plain Text” only appears when there is formatting to drop.', panel(img('') + rich('sel') + one + many, { menu: menu([['Paste', '↩', 'hot'], ['Paste as Plain Text', '⇧↩'], ['Pin', '⌘P'], '-', ['Delete', '⌘⌫']], 'top:172px') }))}
+${fig('Missing file', 'Paste is disabled; ↩ does nothing. You can still delete it.', panel(gone('sel') + one + many, { menu: menu([['Paste', '↩', 'dis'], ['Pin', '⌘P'], '-', ['Delete', '⌘⌫']], 'top:84px') }))}
+${fig('Search', 'Matches text and file names. Images have no text, so they drop out.', panel(row('file', 'Invoice-0142.pdf', 'Finder · 25m ago · ~/Documents', 'sel'), { q: 'invoice' }))}
+${fig('Shortcuts', 'Adds ⇧↩. The first line shows whichever shortcut you set.', panel(img('sel') + rich('') + one + many, { pop: `<div class="pop"><b>Shortcuts</b>${key('⇧ ⌘ V', 'Open from any app')}${key('↑ ↓', 'Move selection')}${key('↩', 'Paste')}${key('⇧ ↩', 'Paste as plain text')}${key('⌘ P', 'Pin / unpin')}${key('⌘ ⌫', 'Delete')}${key('⌥ drag', 'Drag item out')}${key('esc', 'Close')}<hr><div>Show where and when copied ${sw(true)}</div></div>` }))}
+</div>
+<h2>Themes</h2><div class="sheet">
+${T.slice(1).map(t => fig(t, { Light: 'Always light, uses your Mac’s accent colour.', Dark: 'Always dark, uses your Mac’s accent colour.', Paper: 'Warm and light, rust accent.', Midnight: 'Deep navy, blue accent.', Forest: 'Dark green, leaf accent.' }[t], `<div class="t t-${t.toLowerCase()}">${panel(pinned + img('sel') + row('text', '<span style="color:var(--accent)">https://github.com/biplav00/stashboard</span>', 'Safari · 4m ago') + rich('') + one + gone(''))}</div>`)).join('')}
+</div>
+<h2>Settings</h2><div class="sheet">
+${fig('Normal', 'First run: everything as it is today, both switches off.', settings())}
+${fig('Changed', 'Custom shortcut brings up Reset; Midnight theme; both switches on.', settings({ rec: '<span class="lnk">Reset</span><div class="rec">⌃⌥C</div>', login: 1, daily: 1, theme: 'Midnight' }))}
+${fig('Recording a shortcut', 'Click the field, then press the keys. Esc cancels.', settings({ rec: '<div class="rec live">Press keys…</div>', recNote: small('Esc to cancel') }))}
+${fig('Shortcut rejected', 'A key alone would block normal typing.', settings({ rec: '<div class="rec live">Press keys…</div>', recNote: '<span class="err">Include ⌘, ⌃ or ⌥</span>' }))}
+${fig('Login item blocked', 'macOS can require approval in System Settings.', settings({ login: 1, loginNote: '<span class="err">Needs your approval in System Settings</span>', }).replace('<div class="sw on">', '<span class="lnk">Open…</span><div class="sw on">'))}
+</div>
+<h2>Menu bar</h2><div class="sheet">
+${fig('Normal', 'Adds Settings. Clear History now asks first.', tray())}
+${fig('Update found by the daily check', 'No pop-up or notification; the item changes.', tray('Update to 0.4.0…'))}
+</div>
+<h2>Messages</h2><div class="sheet">
+${fig('Clear from the menu bar', 'Cancel is the default button.', alert_('Clear 23 items?', 'Pinned items are kept. You can’t undo this.', [['Cancel', 'pri'], ['Clear', 'des']]))}
+${fig('Lower history size', 'Only when it would delete something.', alert_('Delete the 38 oldest items?', 'Keeping 50 items removes the rest. Pinned items are kept.', [['Cancel', 'pri'], ['Delete', 'des']]))}
+${fig('Update available', 'Download opens the DMG in your browser.', alert_('Stashboard 0.4.0 is available', 'You have 0.3.0. After installing, macOS will ask you to allow Accessibility again.', [['Download', 'pri'], ['What’s New'], ['Later']]))}
+${fig('Up to date', '', alert_('You’re up to date', 'Stashboard 0.3.0 is the latest version.', [['OK', 'pri']]))}
+${fig('Check failed', 'Only after a manual check; the daily one stays quiet.', alert_('Couldn’t check for updates', 'Check your internet connection and try again.', [['OK', 'pri'], ['Open Releases Page']]))}
+</div>`
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  document.documentElement.className = b.dataset.t
+  document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b))
+})
+if (location.hash) document.querySelector(`[data-t="${location.hash.slice(1)}"]`)?.click()
+</script>
+</body>
+</html>
