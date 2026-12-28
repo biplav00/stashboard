@@ -9,14 +9,15 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 
 ## Features
 
-- **History of everything you copy**: text with its formatting, images and files. Newest first, no duplicates, 50 to 500 items.
+- **History of everything you copy**: text with its formatting, images and files. Newest first, no duplicates, any size, 50 to 500 items.
+- **Files stay pasteable** after the original is moved or deleted. Copied image and video files show a preview.
 - **Pin** items you reuse: pinned items stay at the top and survive clearing the history.
 - **Search** text and file names as you type.
 - Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
 - Pastes straight into the app you were in, or ⌥-drag an item into any app.
 - Drag the popup anywhere to move it.
 - **Themes**: follows your Mac's light/dark mode and accent colour, or pick Light, Dark, Paper, Midnight or Forest.
-- **Settings** for the shortcut, history size, theme, opening at login and update checks.
+- **Settings** for the shortcut, history size, how long to keep items (1, 2, 7 or 30 days, or forever), theme, opening at login and update checks.
 - Lives in the menu bar; no Dock icon.
 
 ## Install
@@ -48,9 +49,10 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 ## Privacy
 
 - Everything stays on your Mac. The only network request is asking GitHub for the latest version, when you click **Check for Updates…** or if you turn on the daily check (off by default). Nothing about you or your clipboard is sent.
-- History is saved to `~/Library/Application Support/Stashboard/`: `history.json`, plus a `blobs` folder for images and formatting. Both are readable only by your user account.
-- Copied files are remembered by location, not copied. If one is moved or deleted, it shows as not found.
-- Images over 20 MB are skipped.
+- History is saved to `~/Library/Application Support/Stashboard/`: `history.json`, plus a `blobs` folder for images, videos, formatting and copies of the files you copy. Both are readable only by your user account. **Settings… › Open Data Folder** shows it.
+- Copied files are kept as copies. On the same disk a copy takes no extra space while the original exists, but **deleting the original doesn't free its space or remove its contents until the item leaves your history**. Files from other disks are copied in full.
+- macOS may ask to let Stashboard read folders such as Downloads. If you say no, those files are remembered by location only. So are whole disks, and files from other disks that would leave less than 5 GB free.
+- To delete old items automatically, set **Keep items for** in Settings. Age counts from the last time you copied or pasted the item. Pinned items are always kept.
 - Items that password managers mark as secret ([nspasteboard.org](http://nspasteboard.org) concealed/transient types) are never recorded.
 - The trash button (click twice to confirm) clears everything except pinned items. Quit the app and delete the folder above to remove those too.
 

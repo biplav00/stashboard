@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Carbon.HIToolbox
+import UniformTypeIdentifiers
 
 /// Borderless panels refuse key status by default; we need it for typing in search.
 final class KeyPanel: NSPanel {
@@ -12,7 +13,7 @@ func clamped(_ o: NSPoint, size: NSSize, in vf: NSRect) -> NSPoint {
     NSPoint(x: min(max(o.x, vf.minX), vf.maxX - size.width), y: min(max(o.y, vf.minY), vf.maxY - size.height))
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, NSDraggingSource {
     let store: Store
     var statusItem: NSStatusItem!
     var panel: KeyPanel!
@@ -58,6 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // shortcut: polling is the only public way to watch NSPasteboard; 0.5s is cheap.
         let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
         timer.tolerance = 0.1  // lets macOS batch our wake-ups with others to save power
+        store.prune()
+        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in self?.store.prune() }.tolerance = 60
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self else { return e }
             if self.panel.isKeyWindow { return self.handleKey(e) ? nil : e }
@@ -67,13 +70,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Dragging anywhere moves the panel; ⌥-drag is left to SwiftUI so a clip row can be dragged out.
         // Done by hand because AppKit's move-by-background loses to the rows' drag handler.
         var moveFrom: (mouse: NSPoint, origin: NSPoint, moving: Bool)?
+        var filesFrom: (mouse: NSPoint, clip: Clip)?
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) { [weak self] e in
             guard let self, e.window === self.panel else { return e }
             if e.type == .leftMouseDown {
+                filesFrom = nil
+                if e.modifierFlags.contains(.option),
+                   let clip = self.store.visible.first(where: { $0.id == self.store.hover }), clip.files?.count ?? 0 > 1 {
+                    // Kept from SwiftUI, which can only drag one file and would start its own drag.
+                    (filesFrom, moveFrom) = ((NSEvent.mouseLocation, clip), nil)
+                    self.store.selection = clip.id
+                    return nil
+                }
                 // The right edge is left free for the overlay scroll bar, which hit-testing can't see.
                 let free = e.modifierFlags.contains(.option) || e.locationInWindow.x > self.panel.frame.width - 16
                 moveFrom = free ? nil : (NSEvent.mouseLocation, self.panel.frame.origin, false)
                 return e
+            }
+            if let f = filesFrom {
+                let p = NSEvent.mouseLocation
+                if hypot(p.x - f.mouse.x, p.y - f.mouse.y) > 4 { filesFrom = nil; self.dragFiles(f.clip, e) }
+                return nil
             }
             guard let m = moveFrom else { return e }
             let p = NSEvent.mouseLocation, dx = p.x - m.mouse.x, dy = p.y - m.mouse.y
@@ -91,6 +108,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // Needed to auto-paste (simulated ⌘V). Without it items are only copied.
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }
+
+    /// Drags all of a clip's files at once.
+    func dragFiles(_ clip: Clip, _ e: NSEvent) {
+        guard let view = panel.contentView else { return }
+        let at = view.convert(e.locationInWindow, from: nil)
+        let items = store.fileURLs(clip).compactMap { $0 }.enumerated().map { i, url in
+            let item = NSDraggingItem(pasteboardWriter: url as NSURL), off = Double(min(i, 4)) * 4
+            item.setDraggingFrame(NSRect(x: at.x - 16 + off, y: at.y - 16 + off, width: 32, height: 32),
+                                  contents: NSWorkspace.shared.icon(forFile: url.path))
+            return item
+        }
+        if !items.isEmpty { view.beginDraggingSession(with: items, event: e, source: self) }
+    }
+
+    /// Copy only: Finder would otherwise move the files, out of our own folder too.
+    func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation { .copy }
 
     /// One-colour template icon, so macOS tints it for light/dark menu bars.
     func menuBarGlyph() -> NSImage {
@@ -126,9 +159,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else if let s = pb.string(forType: .string), s.contains(where: { !$0.isWhitespace }) {
             var rich: [String: Data] = [:]
             for (type, ext) in [(NSPasteboard.PasteboardType.rtf, "rtf"), (.html, "html")] where types.contains(type) {
-                if let d = pb.data(forType: type), !d.isEmpty, d.count <= maxRichBytes { rich[ext] = d }
+                if let d = pb.data(forType: type), !d.isEmpty { rich[ext] = d }
             }
             store.add(s, rich: rich, app: app)
+        } else if let (type, movie) = pb.types?.lazy.compactMap({ t in UTType(t.rawValue).map { (t, $0) } }).first(where: { $0.1.conforms(to: .movie) }),
+                  let d = pb.data(forType: type), !d.isEmpty {
+            store.add(videoData: d, ext: movie.preferredFilenameExtension ?? "mov", app: app)
         } else if let type = [NSPasteboard.PasteboardType.png, .tiff].first(where: types.contains), let d = pb.data(forType: type) {
             store.add(imageData: d, isPNG: type == .png, app: app)
         }
@@ -166,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 record: { [weak self] in self?.toggleRecording() },
                 resetHotKey: { [weak self] in self?.setHotKey(.standard) },
                 setCap: { [weak self] in self?.setCap($0) },
+                setKeep: { [weak self] in self?.setKeep($0) },
                 setLogin: { [weak self] in self?.store.login = .set($0) },
                 setDaily: { [weak self] on in
                     self?.store.dailyCheck = on
@@ -223,6 +260,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         store.cap = n
     }
 
+    func setKeep(_ days: Int) {
+        let n = store.expired(days: days).count
+        if n > 0 && !confirmDelete("Delete \(n) item\(n == 1 ? "" : "s") older than \(keepTitle(days))?",
+                                   "Pinned items are kept. You can’t undo this.", button: "Delete") {
+            store.objectWillChange.send()  // puts the picker back
+            return
+        }
+        store.keepDays = days
+    }
+
     func confirmDelete(_ title: String, _ text: String, button: String) -> Bool {
         alert(title, text, ["Cancel", button], destructive: 1) == 1
     }
@@ -265,6 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if panel.isVisible { return dismiss() }
         let front = NSWorkspace.shared.frontmostApplication
         if front != NSRunningApplication.current { previousApp = front }
+        store.prune()
         store.query = ""
         store.showHelp = false
         store.selection = store.visible.first?.id
@@ -372,8 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// Puts the clip on the pasteboard; false if there is nothing left to paste (its files or image are gone).
     func write(_ clip: Clip, plain: Bool, to pb: NSPasteboard) -> Bool {
-        if let files = clip.files {
-            let urls = files.filter { FileManager.default.fileExists(atPath: $0) }.map { NSURL(fileURLWithPath: $0) }
+        if clip.files != nil {
+            let urls = store.fileURLs(clip).compactMap { $0 as NSURL? }
             guard !urls.isEmpty else { return false }
             pb.clearContents()
             return pb.writeObjects(urls)

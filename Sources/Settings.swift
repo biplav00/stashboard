@@ -140,7 +140,7 @@ func isNewer(_ a: String, than b: String) -> Bool {
 // MARK: Window
 
 struct SettingsActions {
-    var record: () -> Void, resetHotKey: () -> Void, setCap: (Int) -> Void, setLogin: (Bool) -> Void, setDaily: (Bool) -> Void
+    var record: () -> Void, resetHotKey: () -> Void, setCap: (Int) -> Void, setKeep: (Int) -> Void, setLogin: (Bool) -> Void, setDaily: (Bool) -> Void
 }
 
 struct SettingsView: View {
@@ -172,7 +172,15 @@ struct SettingsView: View {
                     ForEach(capChoices, id: \.self) { Text("\($0) items").tag($0) }
                 } label: {
                     Text("Keep in history")
-                    Text("Pinned items are always kept.")
+                }
+                Picker(selection: Binding(get: { store.keepDays }, set: act.setKeep)) {
+                    ForEach(keepChoices, id: \.self) { Text(keepTitle($0)).tag($0) }
+                } label: {
+                    Text("Keep items for")
+                    Text("Older items and their saved files are deleted. Pinned items are always kept.")
+                }
+                LabeledContent("Saved on this Mac") {
+                    Button("Open Data Folder") { NSWorkspace.shared.open(store.dataDir) }
                 }
             }
             Section("Theme") {

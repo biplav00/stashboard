@@ -71,6 +71,84 @@ func selfTest() -> Never {
     assert(copied { $0.setData(tiff, forType: .tiff) }?.image?.height == 20)
     assert(copied { $0.setString("pw", forType: .string); $0.setString("", forType: .init("org.nspasteboard.ConcealedType")) } == nil, "secrets skipped")
     assert(copied { $0.setString(" \n", forType: .string) } == nil)
+
+    // No size limits
+    let noise = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3000, pixelsHigh: 2500, bitsPerSample: 8, samplesPerPixel: 4,
+                                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    arc4random_buf(noise.bitmapData!, noise.bytesPerRow * 2500)
+    s.clips = []; s.add(imageData: noise.tiffRepresentation!, isPNG: false, app: nil); settle(s)
+    assert(s.blob(s.clips[0], "png")!.count > 20_000_000, "big image kept")
+    pb.clearContents(); pb.setString("t", forType: .string); pb.setData(Data(count: 6_000_000), forType: .rtf)
+    d.record(pb, app: nil)
+    assert(s.blob(s.clips[0], "rtf")?.count == 6_000_000, "big formatting kept")
+
+    // Copied files outlive their originals
+    func wait(_ what: String, _ done: () -> Bool) {
+        let end = Date() + 10
+        while !done() { assert(Date() < end, "timed out: \(what)"); RunLoop.main.run(until: Date() + 0.01); s.flush() }
+    }
+    let src = dir.appendingPathComponent("src")
+    func make(_ p: String, _ text: String) -> String {
+        let u = src.appendingPathComponent(p)
+        try! fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data(text.utf8).write(to: u)
+        return u.path
+    }
+    func kept(_ c: Clip) -> [String] { (try? fm.subpathsOfDirectory(atPath: dir.appendingPathComponent("blobs/\(c.id).files").path))?.sorted() ?? [] }
+    let a1 = make("1/a.txt", "one"), a2 = make("2/a.txt", "two"), inner = make("folder/in.txt", "in"), locked = make("locked/l.txt", "l")
+    let target = make("target.txt", "mine")
+    try! fm.createSymbolicLink(atPath: src.path + "/locked/link", withDestinationPath: target)
+    chmod(target, 0o644)
+    s.clips = []
+    let group = [a1, a2, (inner as NSString).deletingLastPathComponent, (locked as NSString).deletingLastPathComponent]
+    chflags(locked, UInt32(UF_IMMUTABLE)); chmod(group[3], 0o500)
+    // Folders like Desktop carry a "deny delete" rule, which is copied along.
+    let acl = try! Process.run(URL(fileURLWithPath: "/bin/chmod"), arguments: ["+a", "everyone deny delete", group[2]]); acl.waitUntilExit()
+    s.add(files: group, app: nil)
+    let f = s.clips[0]
+    wait("files copied") { kept(f).contains("3/locked/l.txt") && !blobs().contains("\(f.id).partial") }
+    chmod(group[3], 0o700); chflags(locked, 0); try! fm.removeItem(at: src.appendingPathComponent("1")); try! fm.removeItem(at: src.appendingPathComponent("2"))
+    discard(URL(fileURLWithPath: group[2])); try! fm.removeItem(atPath: group[3])
+    assert(d.write(f, plain: false, to: pb))
+    let back = pb.readObjects(forClasses: [NSURL.self]) as! [URL]
+    assert(back.map(\.lastPathComponent) == ["a.txt", "a.txt", "folder", "locked"], "original names")
+    assert(back.prefix(2).map { try! String(contentsOf: $0, encoding: .utf8) } == ["one", "two"], "same names stay apart")
+    s.checkFiles(); RunLoop.main.run(until: Date() + 0.1); assert(s.missing.isEmpty)
+    s.remove(f.id); s.flush()
+    assert(!blobs().contains { $0.hasPrefix("\(f.id)") }, "copies go with the clip, locked or not")
+    assert(try! fm.attributesOfItem(atPath: target)[.posixPermissions] as! Int == 0o644, "a link's target is left alone")
+    let quick = make("q.txt", "q")
+    s.add(files: [quick], app: nil); s.clips = []
+    RunLoop.main.run(until: Date() + 0.5); s.flush()
+    assert(blobs().isEmpty, "deleted while copying leaves nothing")
+    s.add(files: [dir.path], app: nil); RunLoop.main.run(until: Date() + 0.3)
+    assert(kept(s.clips[0]).isEmpty, "never copies itself")
+
+    // Raw video data
+    let mp4 = NSPasteboard.PasteboardType("public.mpeg-4")
+    let v1 = copied { $0.setData(Data("movie".utf8), forType: mp4) }!
+    d.record(pb, app: nil); settle(s)
+    assert(s.clips.count == 1 && v1.media != nil && d.write(v1, plain: false, to: pb), "same video kept once")
+    assert(try! Data(contentsOf: (pb.readObjects(forClasses: [NSURL.self]) as! [URL])[0]) == Data("movie".utf8))
+    assert(copied { $0.setString("x", forType: .string); $0.setData(Data("movie".utf8), forType: mp4) }?.files == nil, "text beats video")
+
+    // Previews
+    let pic = src.appendingPathComponent("p.png"), fake = make("fake.png", "not a picture")
+    try! rep.representation(using: .png, properties: [:])!.write(to: pic)
+    s.clips = []; s.add(files: [pic.path], app: nil); s.add(files: [fake], app: nil); s.clips.forEach(s.loadThumb)
+    wait("previews") { s.thumbs[s.clips[1].id] != nil && s.noPreview.contains(s.clips[0].id) }
+
+    // Clean-up by age
+    let now = Date(), old = now - 3 * 86400
+    s.clips = [Clip(text: "new", date: now), Clip(text: "pin", date: old, pinned: true)]
+    s.add(files: [quick], app: nil)
+    let aged = s.clips.first { $0.files != nil }!.id
+    wait("copy") { blobs().contains("\(aged).files") && !blobs().contains("\(aged).partial") }
+    s.clips = s.clips.map { var c = $0; if c.id == aged { c.date = old }; return c }
+    s.prune(); s.keepDays = 7; assert(s.clips.count == 3, "forever and 7 days keep it")
+    s.keepDays = 2; s.flush()
+    assert(Set(s.clips.map(\.text)) == ["new", "pin"] && blobs().isEmpty && open().keepDays == 2, "old items and their files go")
+    s.keepDays = 0; defaults.set(5, forKey: "keepDays"); assert(open().keepDays == 0, "unknown age is forever")
     pb.releaseGlobally()
 
     // Search, typed forward, back and changed

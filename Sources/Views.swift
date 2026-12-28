@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum Action { case select, paste, pastePlain, pin, delete }
 
@@ -54,6 +55,7 @@ struct CardView: View {
     let showSource: Bool
     let theme: Theme
     let thumb: NSImage?
+    let noPreview: Bool
     let missing: Int
     let drag: () -> NSItemProvider
     let act: (Action) -> Void
@@ -101,7 +103,7 @@ struct CardView: View {
         if showSource {
             parts = [clip.app, ago(clip.date)].compactMap { $0 }
             if let i = clip.image { parts.append("\(i.width) × \(i.height)") }
-            if let f = clip.files?.first, missing == 0 {
+            if let f = clip.files?.first, missing == 0, !f.contains("/\(clip.id).files/") {
                 parts.append((((f as NSString).deletingLastPathComponent) as NSString).abbreviatingWithTildeInPath)
             }
         }
@@ -137,15 +139,23 @@ struct CardView: View {
         if let i = clip.image {
             // Sized from the stored dimensions, so rows don't jump when the thumbnail arrives.
             let w = Double(max(i.width, 1)), h = Double(max(i.height, 1)), scale = min(1, 64 / h, 290 / w)
-            let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-            ZStack {
-                shape.fill(Color.primary.opacity(0.08))
-                if let thumb { Image(nsImage: thumb).resizable() }
+            picture(w * scale, h * scale)
+                .accessibilityElement().accessibilityLabel("Image, \(i.width) by \(i.height)")
+        } else if let media = clip.media, !noPreview, !allMissing {
+            let size = thumb?.size ?? NSSize(width: 114, height: 64), scale = min(64 / max(size.height, 1), 290 / max(size.width, 1))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t)
+                // Always 64 high, so rows don't jump when the picture arrives.
+                picture(size.width * scale, size.height * scale)
+                    .overlay {
+                        if thumb != nil && media.conforms(to: .movie) {
+                            Image(systemName: "play.fill").font(.system(size: 10)).foregroundStyle(.white)
+                                .frame(width: 24, height: 24).background(Circle().fill(.black.opacity(0.55)))
+                        }
+                    }
+                    .frame(height: 64)
+                    .accessibilityHidden(true)
             }
-            .frame(width: max(w * scale, 8), height: max(h * scale, 8))
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-            .accessibilityElement().accessibilityLabel("Image, \(i.width) by \(i.height)")
         } else {
             switch k {
             case .url: Text(t).foregroundStyle(theme.accent).truncationMode(.middle)
@@ -153,6 +163,17 @@ struct CardView: View {
             case .color, .text: Text(t).foregroundStyle(allMissing ? theme.secondary : AnyShapeStyle(.primary))
             }
         }
+    }
+
+    private func picture(_ width: Double, _ height: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return ZStack {
+            shape.fill(Color.primary.opacity(0.08))
+            if let thumb { Image(nsImage: thumb).resizable() }
+        }
+        .frame(width: max(width, 8), height: max(height, 8))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
     }
 
     @ViewBuilder private var menuItems: some View {
@@ -263,7 +284,7 @@ struct PanelView: View {
                             }
                             CardView(clip: c, selected: c.id == store.selection, hover: c.id == store.hover,
                                      showSource: store.showSource, theme: store.theme,
-                                     thumb: store.thumbs[c.id], missing: store.missing[c.id] ?? 0,
+                                     thumb: store.thumbs[c.id], noPreview: store.noPreview.contains(c.id), missing: store.missing[c.id] ?? 0,
                                      drag: { store.dragItem(c) },
                                      act: { act(c, $0) },
                                      onHover: { store.hover = $0 ? c.id : (store.hover == c.id ? nil : store.hover) })
