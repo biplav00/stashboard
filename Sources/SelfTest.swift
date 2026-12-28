@@ -157,6 +157,12 @@ func selfTest() -> Never {
     assert(found("ap").count == 2 && found("apple p") == ["Apple pie"] && found("ap").count == 2 && found("pl").count == 3)
     s.add("PLAY", app: nil); assert(s.visible.count == 4 && found("").count == 4, "new copies join the results")
 
+    for (t, q, hit) in [("Hello World", "O w", true), ("aab", "AB", true), ("ab", "abc", false), ("[x]", "{", false), ("Café", "CAFÉ", true),
+                        ("cafe", "é", false), ("Café", "caf", true), ("नमस्ते", "नम", true), ("I", "ı", "I".localizedCaseInsensitiveContains("ı")),
+                        ("STRASSE", "straß", true), ("abc", "Ａ", "abc".localizedCaseInsensitiveContains("Ａ"))] {
+        assert(matches(t, q) == hit, "search \(q) in \(t)")
+    }
+
     // Settings
     s.clips = many; s.cap = 100
     for n in 0..<80 { s.add("n\(n)", app: nil) }

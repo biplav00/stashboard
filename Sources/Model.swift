@@ -64,6 +64,31 @@ func preview(_ t: String) -> String {
     String(t.drop { $0.isWhitespace }.prefix(400)).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// Case-insensitive search. Plain ASCII is compared byte by byte: the system search takes long enough on megabytes of text to stall typing.
+func matches(_ text: String, _ query: String) -> Bool {
+    func isASCII(_ b: UnsafeBufferPointer<UInt8>) -> Bool { b.reduce(0, |) < 128 }
+    func lower(_ b: UInt8) -> UInt8 { b &- 65 < 26 ? b | 32 : b }
+    var t = text, q = query.lowercased()
+    let found = t.withUTF8 { t -> Bool? in
+        guard isASCII(t) else { return nil }
+        return q.withUTF8 { q -> Bool? in
+            guard isASCII(q), query.utf8.count == q.count else {
+                // "न" is never in ASCII text, but "ß", "İ" and "Ａ" can match "ss", "i" and "a": leave those to the system.
+                var plain = query.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil).uppercased()
+                return plain.withUTF8(isASCII) ? nil : false
+            }
+            guard let first = q.first, t.count >= q.count else { return q.isEmpty }
+            for i in 0...(t.count - q.count) where lower(t[i]) == first {
+                var j = 1
+                while j < q.count && lower(t[i + j]) == q[j] { j += 1 }
+                if j == q.count { return true }
+            }
+            return false
+        }
+    }
+    return found ?? text.localizedCaseInsensitiveContains(query)
+}
+
 func ago(_ d: Date, now: Date = Date()) -> String {
     let s = Int(now.timeIntervalSince(d))
     switch s {
@@ -216,7 +241,7 @@ final class Store: ObservableObject {
     }
 
     private func refreshVisible(in pool: [Clip]) {
-        visible = query.isEmpty ? clips : pool.filter { $0.text.localizedCaseInsensitiveContains(query) }
+        visible = query.isEmpty ? clips : pool.filter { matches($0.text, query) }
     }
 
     private func save() {
