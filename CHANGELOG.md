@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/biplav00/stashboard/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### Features
+
+* store images and files, add settings, themes and update checks ([1dc7e28](https://github.com/biplav00/stashboard/commit/1dc7e283dd6d82eedbd3fed7832213b3fd2a0a68))
+* store images, files and formatting; add settings, themes, updates ([229f425](https://github.com/biplav00/stashboard/commit/229f4256d22f18a402ff26924a6bb664232dbe73))
+
 ## [0.2.0](https://github.com/biplav00/stashboard/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
