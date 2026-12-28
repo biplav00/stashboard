@@ -64,6 +64,31 @@ func preview(_ t: String) -> String {
     String(t.drop { $0.isWhitespace }.prefix(400)).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// Case-insensitive search. Plain ASCII is compared byte by byte: the system search takes long enough on megabytes of text to stall typing.
+func matches(_ text: String, _ query: String) -> Bool {
+    func isASCII(_ b: UnsafeBufferPointer<UInt8>) -> Bool { b.reduce(0, |) < 128 }
+    func lower(_ b: UInt8) -> UInt8 { b &- 65 < 26 ? b | 32 : b }
+    var t = text, q = query.lowercased()
+    let found = t.withUTF8 { t -> Bool? in
+        guard isASCII(t) else { return nil }
+        return q.withUTF8 { q -> Bool? in
+            guard isASCII(q), query.utf8.count == q.count else {
+                // "न" is never in ASCII text, but "ß", "İ" and "Ａ" can match "ss", "i" and "a": leave those to the system.
+                var plain = query.folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil).uppercased()
+                return plain.withUTF8(isASCII) ? nil : false
+            }
+            guard let first = q.first, t.count >= q.count else { return q.isEmpty }
+            for i in 0...(t.count - q.count) where lower(t[i]) == first {
+                var j = 1
+                while j < q.count && lower(t[i + j]) == q[j] { j += 1 }
+                if j == q.count { return true }
+            }
+            return false
+        }
+    }
+    return found ?? text.localizedCaseInsensitiveContains(query)
+}
+
 func ago(_ d: Date, now: Date = Date()) -> String {
     let s = Int(now.timeIntervalSince(d))
     switch s {
@@ -115,6 +140,25 @@ func discard(_ url: URL) {
     if (try? fm.removeItem(at: url)) != nil || (try? fm.attributesOfItem(atPath: url.path)) == nil { return }
     unlock(url.path)
     do { try fm.removeItem(at: url) } catch { NSLog("Stashboard: could not delete \(url.lastPathComponent): \(error)") }
+}
+
+/// True only if there is certainly nothing there; a folder we may not look into doesn't count.
+func isGone(_ path: String) -> Bool {
+    var s = stat()
+    return stat(path, &s) != 0 && (errno == ENOENT || errno == ENOTDIR)
+}
+
+/// The path is on a disk or network share that isn't connected now.
+func isUnplugged(_ path: String) -> Bool {
+    let parts = path.split(separator: "/")
+    guard parts.count > 1, parts[0] == "Volumes" else { return false }
+    let disk = URL(fileURLWithPath: "/Volumes/\(parts[1])").resolvingSymlinksInPath()
+    return (try? disk.resourceValues(forKeys: [.isVolumeKey]))?.isVolume != true
+}
+
+/// Readable by you only.
+func makePrivateFolder(_ url: URL) throws {
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 }
 
 enum Recording: Equatable { case off, on, rejected(String) }
@@ -211,7 +255,7 @@ final class Store: ObservableObject {
     }
 
     private func refreshVisible(in pool: [Clip]) {
-        visible = query.isEmpty ? clips : pool.filter { $0.text.localizedCaseInsensitiveContains(query) }
+        visible = query.isEmpty ? clips : pool.filter { matches($0.text, query) }
     }
 
     private func save() {
@@ -258,9 +302,9 @@ final class Store: ObservableObject {
                 let kept = keptURL(id, i, path), dir = kept.deletingLastPathComponent()
                 do {
                     discard(partial)
-                    try fm.createDirectory(at: partial, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    try makePrivateFolder(partial)
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: partial.appendingPathComponent(kept.lastPathComponent))
-                    try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    try makePrivateFolder(dir.deletingLastPathComponent())
                     discard(dir)
                     try fm.moveItem(at: partial, to: dir)
                 } catch {
@@ -301,7 +345,7 @@ final class Store: ObservableObject {
     /// Runs on `io`.
     private func writeBlob(_ data: Data, _ clip: Clip, _ ext: String) -> Bool {
         do {
-            try FileManager.default.createDirectory(at: blobDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try makePrivateFolder(blobDir)
             try data.write(to: blobURL(clip, ext), options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: blobURL(clip, ext).path)
             return true
@@ -338,7 +382,7 @@ final class Store: ObservableObject {
             let id = SHA256.hash(data: videoData).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
             let name = "Copied video.\(ext)", file = keptURL(id, 0, name)
             do {
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try makePrivateFolder(file.deletingLastPathComponent())
                 try videoData.write(to: file, options: .atomic)
             } catch {
                 return NSLog("Stashboard: could not save a video: \(error)")
@@ -391,21 +435,32 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Neither the original nor our copy of anything in the clip exists any more.
+    private func nothingLeft(_ clip: Clip) -> Bool {
+        if clip.image != nil { return isGone(blobURL(clip, "png").path) }
+        guard let files = clip.files, isGone(blobURL(clip, "partial").path) else { return false }  // still being copied
+        return files.enumerated().allSatisfy { i, path in isGone(path) && isGone(keptURL(clip.id, i, path).path) && !isUnplugged(path) }
+    }
+
+    /// Counts missing files and removes clips with nothing left to paste.
     /// Off the main thread: a path on a sleeping disk or a lost network share can take seconds to answer.
     func checkFiles() {
-        let withFiles = clips.filter { $0.files != nil }
+        let withFiles = clips.filter { $0.files != nil || $0.image != nil }
         guard !withFiles.isEmpty else { return }
         DispatchQueue.global(qos: .userInitiated).async {
-            var gone: [UUID: Int] = [:]
+            var gone: [UUID: Int] = [:], dead: [Clip] = []
             for c in withFiles {
+                if self.nothingLeft(c) { dead.append(c); continue }
                 let n = self.fileURLs(c).filter { $0 == nil }.count
                 if n > 0 { gone[c.id] = n }
             }
-            DispatchQueue.main.async { if self.missing != gone { self.missing = gone } }
+            DispatchQueue.main.async {
+                if self.missing != gone { self.missing = gone }
+                // Compared whole, so a clip copied again meanwhile (newer date) stays.
+                self.drop(Set(self.clips.filter(dead.contains).map(\.id)))
+            }
         }
     }
-
-    func allMissing(_ c: Clip) -> Bool { c.files.map { missing[c.id] == $0.count } ?? false }
 
     /// What ⌥-drag carries into another app.
     func dragItem(_ clip: Clip) -> NSItemProvider {
@@ -430,20 +485,17 @@ final class Store: ObservableObject {
 
     // MARK: Changes
 
-    /// Pasting an item moves it to the top.
-    func touch(_ id: UUID) {
+    private func change(_ id: UUID, _ edit: (inout Clip) -> Void) {
         guard let i = clips.firstIndex(where: { $0.id == id }) else { return }
         var c = clips
-        c[i].date = Date()
+        edit(&c[i])
         clips = ordered(c, cap: cap)
     }
 
-    func togglePin(_ id: UUID) {
-        guard let i = clips.firstIndex(where: { $0.id == id }) else { return }
-        var c = clips
-        c[i].pinned.toggle()
-        clips = ordered(c, cap: cap)
-    }
+    /// Pasting an item moves it to the top.
+    func touch(_ id: UUID) { change(id) { $0.date = Date() } }
+
+    func togglePin(_ id: UUID) { change(id) { $0.pinned.toggle() } }
 
     func remove(_ id: UUID) {
         guard let i = visible.firstIndex(where: { $0.id == id }) else { return }
@@ -457,7 +509,10 @@ final class Store: ObservableObject {
     }
 
     func prune(now: Date = Date()) {
-        let old = Set(expired(days: keepDays, now: now).map(\.id))
+        drop(Set(expired(days: keepDays, now: now).map(\.id)))
+    }
+
+    private func drop(_ old: Set<UUID>) {
         guard !old.isEmpty else { return }
         clips.removeAll { old.contains($0.id) }
         if let s = selection, old.contains(s) { selection = visible.first?.id }

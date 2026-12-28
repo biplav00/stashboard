@@ -10,12 +10,16 @@ struct HotKey: Equatable {
     var code: UInt32, mods: UInt32
     static let standard = HotKey(code: UInt32(kVK_ANSI_V), mods: UInt32(cmdKey | shiftKey))
 
+    /// In the order macOS shows them.
+    private static let modifiers: [(flag: NSEvent.ModifierFlags, carbon: Int, symbol: String)] =
+        [(.control, controlKey, "⌃"), (.option, optionKey, "⌥"), (.shift, shiftKey, "⇧"), (.command, cmdKey, "⌘")]
+    private var held: [(flag: NSEvent.ModifierFlags, carbon: Int, symbol: String)] { Self.modifiers.filter { mods & UInt32($0.carbon) != 0 } }
+
     init(code: UInt32, mods: UInt32) { self.code = code; self.mods = mods }
 
     init(_ e: NSEvent) {
         code = UInt32(e.keyCode)
-        let pairs: [(NSEvent.ModifierFlags, Int)] = [(.command, cmdKey), (.shift, shiftKey), (.option, optionKey), (.control, controlKey)]
-        mods = pairs.reduce(0) { e.modifierFlags.contains($1.0) ? $0 | UInt32($1.1) : $0 }
+        mods = Self.modifiers.reduce(0) { e.modifierFlags.contains($1.flag) ? $0 | UInt32($1.carbon) : $0 }
     }
 
     /// Why this can't be the shortcut, or nil if it can.
@@ -26,21 +30,8 @@ struct HotKey: Equatable {
         return nil
     }
 
-    var modifierFlags: NSEvent.ModifierFlags {
-        var f: NSEvent.ModifierFlags = []
-        if mods & UInt32(controlKey) != 0 { f.insert(.control) }
-        if mods & UInt32(optionKey) != 0 { f.insert(.option) }
-        if mods & UInt32(shiftKey) != 0 { f.insert(.shift) }
-        if mods & UInt32(cmdKey) != 0 { f.insert(.command) }
-        return f
-    }
-
-    /// Keycaps in the order macOS shows them.
-    var keys: [String] {
-        let f = modifierFlags
-        return [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-            .filter { f.contains($0.0) }.map(\.1) + [keyName]
-    }
+    var modifierFlags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(held.map(\.flag)) }
+    var keys: [String] { held.map(\.symbol) + [keyName] }
 
     private static let named: [Int: String] = [
         kVK_Space: "Space", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦", kVK_ANSI_KeypadEnter: "⌤",
@@ -97,7 +88,7 @@ enum LoginState: Equatable {
 
 let releasesURL = URL(string: "https://github.com/biplav00/stashboard/releases/latest")!
 
-struct Release: Equatable {
+struct Release {
     var version: String, download: URL
 
     /// Reads GitHub's "latest release" answer. The link is opened in the browser, so only a github.com one is accepted.

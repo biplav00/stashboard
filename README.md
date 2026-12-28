@@ -10,7 +10,7 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 ## Features
 
 - **History of everything you copy**: text with its formatting, images and files. Newest first, no duplicates, any size, 50 to 500 items.
-- **Files stay pasteable** after the original is moved or deleted. Copied image and video files show a preview.
+- **Files stay pasteable** after the original is moved or deleted. An item leaves the history if nothing of it is left to paste. Copied image and video files show a preview.
 - **Pin** items you reuse: pinned items stay at the top and survive clearing the history.
 - **Search** text and file names as you type.
 - Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
@@ -73,8 +73,6 @@ Versions are automatic. Write commits as [Conventional Commits](https://www.conv
 Merge the release PR to ship: it tags `vX.Y.Z`, creates the GitHub release, and the workflow runs the self-test, builds the DMG and attaches it. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
 
 If GitHub Actions is down, [`scripts/release-local.sh`](scripts/release-local.sh) does the same release from a Mac (`--dry-run` shows what it would release, `--build-only` only builds the DMG).
-
-The original 0.1 design mock lives in [`docs/mock.html`](docs/mock.html).
 
 ## License
 

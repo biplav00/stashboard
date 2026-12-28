@@ -205,9 +205,7 @@ struct PanelView: View {
             }
             .padding(.horizontal, 14).frame(height: 46)
             line
-
             list
-
         }
         .overlay(alignment: .topTrailing) { if store.showHelp { shortcuts } }
         .frame(width: 380, height: 500)

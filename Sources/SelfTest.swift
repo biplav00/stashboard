@@ -124,6 +124,27 @@ func selfTest() -> Never {
     s.add(files: [dir.path], app: nil); RunLoop.main.run(until: Date() + 0.3)
     assert(kept(s.clips[0]).isEmpty, "never copies itself")
 
+    // Entries with nothing left to paste go, pinned or not
+    let shut = make("shut/s.txt", "s"), shutDir = (shut as NSString).deletingLastPathComponent
+    chmod(shutDir, 0)
+    s.clips = [Clip(text: "dead", files: ["/no/such"]), Clip(text: "pinned dead", pinned: true, files: ["/no/a", "/no/b"]), Clip(text: "text"),
+               Clip(text: "partly", files: [quick, "/no/such"]), Clip(text: "unplugged", files: ["/Volumes/\(UUID())/x"]), Clip(text: "no access", files: [shut])]
+    s.add(imageData: rep.tiffRepresentation!, isPNG: false, app: nil); settle(s)
+    let lost = make("lost.txt", "kept"); s.add(files: [lost], app: nil)
+    let keptClip = s.clips.first { $0.text == "lost.txt" }!
+    wait("copy") { !kept(keptClip).isEmpty && !blobs().contains("\(keptClip.id).partial") }
+    try! fm.removeItem(atPath: lost)
+    s.selection = s.clips.first { $0.text == "pinned dead" }!.id
+    s.checkFiles(); wait("dead entries") { s.clips.count == 6 }
+    assert(Set(s.clips.map(\.text)) == ["text", "partly", "unplugged", "no access", "", "lost.txt"] && s.selection == s.clips[0].id)
+    assert(s.missing[s.clips.first { $0.text == "partly" }!.id] == 1)
+    try! fm.removeItem(at: s.blobURL(s.clips.first { $0.image != nil }!, "png"))
+    try! fm.removeItem(at: s.blobURL(keptClip, "files"))
+    s.checkFiles(); wait("lost data") { s.clips.count == 4 }
+    assert(!s.clips.contains { $0.image != nil || $0.id == keptClip.id }, "gone once our copy is gone too")
+    assert(!isUnplugged("/Users/x") && !isUnplugged("/Volumes/" + (try! fm.contentsOfDirectory(atPath: "/Volumes").first ?? "") + "/x"))
+    chmod(shutDir, 0o700)
+
     // Raw video data
     let mp4 = NSPasteboard.PasteboardType("public.mpeg-4")
     let v1 = copied { $0.setData(Data("movie".utf8), forType: mp4) }!
@@ -157,6 +178,12 @@ func selfTest() -> Never {
     assert(found("ap").count == 2 && found("apple p") == ["Apple pie"] && found("ap").count == 2 && found("pl").count == 3)
     s.add("PLAY", app: nil); assert(s.visible.count == 4 && found("").count == 4, "new copies join the results")
 
+    for (t, q, hit) in [("Hello World", "O w", true), ("aab", "AB", true), ("ab", "abc", false), ("[x]", "{", false), ("Café", "CAFÉ", true),
+                        ("cafe", "é", false), ("Café", "caf", true), ("नमस्ते", "नम", true), ("I", "ı", "I".localizedCaseInsensitiveContains("ı")),
+                        ("STRASSE", "straß", true), ("abc", "Ａ", "abc".localizedCaseInsensitiveContains("Ａ"))] {
+        assert(matches(t, q) == hit, "search \(q) in \(t)")
+    }
+
     // Settings
     s.clips = many; s.cap = 100
     for n in 0..<80 { s.add("n\(n)", app: nil) }
@@ -167,6 +194,11 @@ func selfTest() -> Never {
     assert(open().hotKey == k && k.keys == ["⌃", "⌥", "Space"] && open().theme == .forest)
     assert(HotKey(code: 0, mods: UInt32(shiftKey)).problem != nil && HotKey(code: UInt32(kVK_ANSI_V), mods: UInt32(cmdKey)).problem != nil)
     assert(HotKey.standard.problem == nil && k.problem == nil)
+    let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift, .option, .control], timestamp: 0, windowNumber: 0,
+                                 context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(kVK_Space))!
+    let all = HotKey(press)
+    assert(all.mods == UInt32(cmdKey | shiftKey | optionKey | controlKey) && all.keys == ["⌃", "⌥", "⇧", "⌘", "Space"])
+    assert(all.modifierFlags == [.command, .shift, .option, .control] && k.modifierFlags == [.control, .option])
 
     // Launch: stray blobs are swept, old files load, unreadable ones are kept aside
     s.flush()
