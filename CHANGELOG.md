@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/biplav00/stashboard/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* remove dead history entries and speed up search ([6534fcc](https://github.com/biplav00/stashboard/commit/6534fccec55e2468457d3470cb93dfcf9033091a))
+* remove history entries with nothing left to paste ([b2a05fb](https://github.com/biplav00/stashboard/commit/b2a05fbbb02582cc97cd01a1d687062eff1163b1))
+
+
+### Performance Improvements
+
+* **search:** keep typing smooth with large texts in history ([c9f7c38](https://github.com/biplav00/stashboard/commit/c9f7c3882b718ee2d05ee131b602e0ca86e576fd))
+
 ## [0.4.0](https://github.com/biplav00/stashboard/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
