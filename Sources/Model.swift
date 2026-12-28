@@ -142,6 +142,20 @@ func discard(_ url: URL) {
     do { try fm.removeItem(at: url) } catch { NSLog("Stashboard: could not delete \(url.lastPathComponent): \(error)") }
 }
 
+/// True only if there is certainly nothing there; a folder we may not look into doesn't count.
+func isGone(_ path: String) -> Bool {
+    var s = stat()
+    return stat(path, &s) != 0 && (errno == ENOENT || errno == ENOTDIR)
+}
+
+/// The path is on a disk or network share that isn't connected now.
+func isUnplugged(_ path: String) -> Bool {
+    let parts = path.split(separator: "/")
+    guard parts.count > 1, parts[0] == "Volumes" else { return false }
+    let disk = URL(fileURLWithPath: "/Volumes/\(parts[1])").resolvingSymlinksInPath()
+    return (try? disk.resourceValues(forKeys: [.isVolumeKey]))?.isVolume != true
+}
+
 /// Readable by you only.
 func makePrivateFolder(_ url: URL) throws {
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -421,17 +435,30 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Neither the original nor our copy of anything in the clip exists any more.
+    private func nothingLeft(_ clip: Clip) -> Bool {
+        if clip.image != nil { return isGone(blobURL(clip, "png").path) }
+        guard let files = clip.files, isGone(blobURL(clip, "partial").path) else { return false }  // still being copied
+        return files.enumerated().allSatisfy { i, path in isGone(path) && isGone(keptURL(clip.id, i, path).path) && !isUnplugged(path) }
+    }
+
+    /// Counts missing files and removes clips with nothing left to paste.
     /// Off the main thread: a path on a sleeping disk or a lost network share can take seconds to answer.
     func checkFiles() {
-        let withFiles = clips.filter { $0.files != nil }
+        let withFiles = clips.filter { $0.files != nil || $0.image != nil }
         guard !withFiles.isEmpty else { return }
         DispatchQueue.global(qos: .userInitiated).async {
-            var gone: [UUID: Int] = [:]
+            var gone: [UUID: Int] = [:], dead: [Clip] = []
             for c in withFiles {
+                if self.nothingLeft(c) { dead.append(c); continue }
                 let n = self.fileURLs(c).filter { $0 == nil }.count
                 if n > 0 { gone[c.id] = n }
             }
-            DispatchQueue.main.async { if self.missing != gone { self.missing = gone } }
+            DispatchQueue.main.async {
+                if self.missing != gone { self.missing = gone }
+                // Compared whole, so a clip copied again meanwhile (newer date) stays.
+                self.drop(Set(self.clips.filter(dead.contains).map(\.id)))
+            }
         }
     }
 
@@ -482,7 +509,10 @@ final class Store: ObservableObject {
     }
 
     func prune(now: Date = Date()) {
-        let old = Set(expired(days: keepDays, now: now).map(\.id))
+        drop(Set(expired(days: keepDays, now: now).map(\.id)))
+    }
+
+    private func drop(_ old: Set<UUID>) {
         guard !old.isEmpty else { return }
         clips.removeAll { old.contains($0.id) }
         if let s = selection, old.contains(s) { selection = visible.first?.id }

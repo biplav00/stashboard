@@ -10,7 +10,7 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 ## Features
 
 - **History of everything you copy**: text with its formatting, images and files. Newest first, no duplicates, any size, 50 to 500 items.
-- **Files stay pasteable** after the original is moved or deleted. Copied image and video files show a preview.
+- **Files stay pasteable** after the original is moved or deleted. An item leaves the history if nothing of it is left to paste. Copied image and video files show a preview.
 - **Pin** items you reuse: pinned items stay at the top and survive clearing the history.
 - **Search** text and file names as you type.
 - Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
