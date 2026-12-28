@@ -9,13 +9,14 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 
 ## Features
 
-- **History of everything you copy**: the last 50 text items, newest first, no duplicates.
+- **History of everything you copy**: text with its formatting, images and files. Newest first, no duplicates, 50 to 500 items.
 - **Pin** items you reuse: pinned items stay at the top and survive clearing the history.
-- **Search** as you type.
+- **Search** text and file names as you type.
 - Shows **where and when** each item was copied (switch it off under the ⓘ button), previews links, code and colours.
 - Pastes straight into the app you were in, or ⌥-drag an item into any app.
 - Drag the popup anywhere to move it.
-- Follows your Mac's **light/dark mode** and **accent colour**.
+- **Themes**: follows your Mac's light/dark mode and accent colour, or pick Light, Dark, Paper, Midnight or Forest.
+- **Settings** for the shortcut, history size, theme, opening at login and update checks.
 - Lives in the menu bar; no Dock icon.
 
 ## Install
@@ -25,7 +26,9 @@ Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> anywhere, pick something you copi
 3. **First launch:** right-click the app → **Open** → **Open**. The app isn't notarized by Apple, so a normal double-click shows *"Apple could not verify…"*.
 4. Allow **Accessibility** when asked (System Settings › Privacy & Security › Accessibility). It's needed to paste for you; without it, picking an item only copies it and you press <kbd>⌘</kbd><kbd>V</kbd> yourself.
 
-To start it at login: System Settings › General › Login Items › **+** › Stashboard.
+To start it at login: menu bar icon › **Settings…** › **Open at login**.
+
+To update: menu bar icon › **Check for Updates…**, then install the new DMG over the old app. macOS asks you to allow Accessibility again after each update, because the app isn't signed with an Apple Developer ID.
 
 Requires macOS 14 or later. Runs on Apple silicon and Intel.
 
@@ -33,9 +36,10 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 
 | Keys | Action |
 |---|---|
-| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> | Open from any app |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> | Open from any app (change it in Settings) |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move selection |
 | <kbd>↩</kbd> or double-click | Paste |
+| <kbd>⇧</kbd><kbd>↩</kbd> | Paste as plain text |
 | <kbd>⌘</kbd><kbd>P</kbd> | Pin / unpin |
 | <kbd>⌘</kbd><kbd>⌫</kbd> | Delete |
 | <kbd>⌥</kbd> + drag an item | Drag it into another app |
@@ -43,10 +47,12 @@ Requires macOS 14 or later. Runs on Apple silicon and Intel.
 
 ## Privacy
 
-- Everything stays on your Mac. Stashboard makes no network requests.
-- History is saved to `~/Library/Application Support/Stashboard/history.json`, readable only by your user account.
+- Everything stays on your Mac. The only network request is asking GitHub for the latest version, when you click **Check for Updates…** or if you turn on the daily check (off by default). Nothing about you or your clipboard is sent.
+- History is saved to `~/Library/Application Support/Stashboard/`: `history.json`, plus a `blobs` folder for images and formatting. Both are readable only by your user account.
+- Copied files are remembered by location, not copied. If one is moved or deleted, it shows as not found.
+- Images over 20 MB are skipped.
 - Items that password managers mark as secret ([nspasteboard.org](http://nspasteboard.org) concealed/transient types) are never recorded.
-- The trash button (click twice to confirm) clears everything except pinned items. Delete the file above to remove those too.
+- The trash button (click twice to confirm) clears everything except pinned items. Quit the app and delete the folder above to remove those too.
 
 ## Build from source
 
