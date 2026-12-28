@@ -117,6 +117,11 @@ func discard(_ url: URL) {
     do { try fm.removeItem(at: url) } catch { NSLog("Stashboard: could not delete \(url.lastPathComponent): \(error)") }
 }
 
+/// Readable by you only.
+func makePrivateFolder(_ url: URL) throws {
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+}
+
 enum Recording: Equatable { case off, on, rejected(String) }
 
 final class Store: ObservableObject {
@@ -258,9 +263,9 @@ final class Store: ObservableObject {
                 let kept = keptURL(id, i, path), dir = kept.deletingLastPathComponent()
                 do {
                     discard(partial)
-                    try fm.createDirectory(at: partial, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    try makePrivateFolder(partial)
                     try fm.copyItem(at: URL(fileURLWithPath: path), to: partial.appendingPathComponent(kept.lastPathComponent))
-                    try fm.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                    try makePrivateFolder(dir.deletingLastPathComponent())
                     discard(dir)
                     try fm.moveItem(at: partial, to: dir)
                 } catch {
@@ -301,7 +306,7 @@ final class Store: ObservableObject {
     /// Runs on `io`.
     private func writeBlob(_ data: Data, _ clip: Clip, _ ext: String) -> Bool {
         do {
-            try FileManager.default.createDirectory(at: blobDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try makePrivateFolder(blobDir)
             try data.write(to: blobURL(clip, ext), options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: blobURL(clip, ext).path)
             return true
@@ -338,7 +343,7 @@ final class Store: ObservableObject {
             let id = SHA256.hash(data: videoData).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
             let name = "Copied video.\(ext)", file = keptURL(id, 0, name)
             do {
-                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try makePrivateFolder(file.deletingLastPathComponent())
                 try videoData.write(to: file, options: .atomic)
             } catch {
                 return NSLog("Stashboard: could not save a video: \(error)")
@@ -405,8 +410,6 @@ final class Store: ObservableObject {
         }
     }
 
-    func allMissing(_ c: Clip) -> Bool { c.files.map { missing[c.id] == $0.count } ?? false }
-
     /// What ⌥-drag carries into another app.
     func dragItem(_ clip: Clip) -> NSItemProvider {
         if clip.image != nil { return NSItemProvider(contentsOf: blobURL(clip, "png")) ?? NSItemProvider() }
@@ -430,20 +433,17 @@ final class Store: ObservableObject {
 
     // MARK: Changes
 
-    /// Pasting an item moves it to the top.
-    func touch(_ id: UUID) {
+    private func change(_ id: UUID, _ edit: (inout Clip) -> Void) {
         guard let i = clips.firstIndex(where: { $0.id == id }) else { return }
         var c = clips
-        c[i].date = Date()
+        edit(&c[i])
         clips = ordered(c, cap: cap)
     }
 
-    func togglePin(_ id: UUID) {
-        guard let i = clips.firstIndex(where: { $0.id == id }) else { return }
-        var c = clips
-        c[i].pinned.toggle()
-        clips = ordered(c, cap: cap)
-    }
+    /// Pasting an item moves it to the top.
+    func touch(_ id: UUID) { change(id) { $0.date = Date() } }
+
+    func togglePin(_ id: UUID) { change(id) { $0.pinned.toggle() } }
 
     func remove(_ id: UUID) {
         guard let i = visible.firstIndex(where: { $0.id == id }) else { return }

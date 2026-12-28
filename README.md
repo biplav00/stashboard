@@ -74,8 +74,6 @@ Merge the release PR to ship: it tags `vX.Y.Z`, creates the GitHub release, and 
 
 If GitHub Actions is down, [`scripts/release-local.sh`](scripts/release-local.sh) does the same release from a Mac (`--dry-run` shows what it would release, `--build-only` only builds the DMG).
 
-The original 0.1 design mock lives in [`docs/mock.html`](docs/mock.html).
-
 ## License
 
 [MIT](LICENSE)

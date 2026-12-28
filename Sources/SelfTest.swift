@@ -167,6 +167,11 @@ func selfTest() -> Never {
     assert(open().hotKey == k && k.keys == ["⌃", "⌥", "Space"] && open().theme == .forest)
     assert(HotKey(code: 0, mods: UInt32(shiftKey)).problem != nil && HotKey(code: UInt32(kVK_ANSI_V), mods: UInt32(cmdKey)).problem != nil)
     assert(HotKey.standard.problem == nil && k.problem == nil)
+    let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift, .option, .control], timestamp: 0, windowNumber: 0,
+                                 context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(kVK_Space))!
+    let all = HotKey(press)
+    assert(all.mods == UInt32(cmdKey | shiftKey | optionKey | controlKey) && all.keys == ["⌃", "⌥", "⇧", "⌘", "Space"])
+    assert(all.modifierFlags == [.command, .shift, .option, .control] && k.modifierFlags == [.control, .option])
 
     // Launch: stray blobs are swept, old files load, unreadable ones are kept aside
     s.flush()
