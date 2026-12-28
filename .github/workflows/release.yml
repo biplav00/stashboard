@@ -60,3 +60,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
         run: gh release upload "$TAG" "build/Stashboard-$VERSION.dmg"
+
+      # The public biplav00/releases keeps only the newest version of each app.
+      # Secret: RELEASES_TOKEN (fine-grained, contents: write on biplav00/releases only).
+      - name: Publish in the public releases repo
+        if: needs.release-please.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: biplav00/releases
+          VERSION: ${{ needs.release-please.outputs.tag }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::Secret RELEASES_TOKEN is missing"; exit 1; }
+          FILE=Stashboard-${VERSION#v}.dmg
+          cp "build/Stashboard-${VERSION#v}.dmg" "$FILE"
+          title="Stashboard ${VERSION#v}"
+          if ! gh release view stashboard >/dev/null 2>&1; then
+            gh release create stashboard "$FILE" --latest=false --title "$title" --notes "Latest build of Stashboard."
+            exit 0
+          fi
+          # The new file goes up before the old one is removed, so there is always one to download.
+          gh release upload stashboard "$FILE" --clobber
+          gh release edit stashboard --title "$title"
+          gh release view stashboard --json assets -q '.assets[].name' | while read -r old; do
+            [ "$old" = "$FILE" ] || gh release delete-asset stashboard "$old" --yes
+          done
