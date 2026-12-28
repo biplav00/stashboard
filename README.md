@@ -70,6 +70,8 @@ Versions are automatic. Write commits as [Conventional Commits](https://www.conv
 
 Merge the release PR to ship: it tags `vX.Y.Z`, creates the GitHub release, and the workflow runs the self-test, builds the DMG and attaches it. Versions follow [semver](https://semver.org). To build a test DMG without releasing, run the workflow by hand from the Actions tab.
 
+If GitHub Actions is down, [`scripts/release-local.sh`](scripts/release-local.sh) does the same release from a Mac (`--dry-run` shows what it would release, `--build-only` only builds the DMG).
+
 The original 0.1 design mock lives in [`docs/mock.html`](docs/mock.html).
 
 ## License
